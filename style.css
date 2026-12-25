@@ -335,3 +335,12 @@ button.hand-rij { width: 100%; text-align: left; font: inherit; }
   background: #fff; border: 2px solid #dde7dd; border-radius: 12px; cursor: pointer; font: inherit;
 }
 .worpen-knop.gekozen { background: #14532d; border-color: #14532d; color: #fff; }
+.klavier-rij { display: flex; gap: 10px; align-items: stretch; max-width: 460px; margin: 4px auto 8px; }
+.klavier-rij .cijferklavier { flex: 1; margin: 0; max-width: none; }
+.zij-knoppen { display: flex; flex-direction: column; gap: 10px; width: 96px; }
+.zij-knop {
+  flex: 1; font-size: 22px; font-weight: 800; letter-spacing: .03em;
+  background: #14532d; color: #fff; border: none; border-radius: 12px;
+  cursor: pointer; font: inherit;
+}
+.zij-knop:active { background: #166534; }
