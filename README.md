@@ -32,6 +32,12 @@ gelijk maken aan het aantal kaarten.
 - Deel 2: 4 troefrondes, iedereen deelt 1 keer verder in dezelfde volgorde,
   kiest de troefkleur en krijgt +1 per behaalde slag (totaal +52)
 
+## Dubbel Kingen
+
+- Elke strafronde wordt 2 keer gespeeld (12 rondes), niet in vaste
+  volgorde: de deler kiest telkens welke strafronde er gespeeld wordt
+- Daarna 8 troefrondes (iedereen deelt 2 keer); totaal -104 / +104
+
 Webversie van de Swift Playgrounds-app `Toepen_OK.swiftpm`, met lokale opslag
 zodat een lopend spel bewaard blijft. Live via GitHub Pages:
 https://liven81.github.io/toepen/
