@@ -5,7 +5,7 @@
 // je haalt, deler laatst en mag het totaal niet gelijk maken aan het aantal
 // kaarten, juist = 10 + voorspelling (dubbel bij alle slagen vanaf 4 kaarten).
 
-const APP_VERSIE = "2.3";
+const APP_VERSIE = "2.4";
 const OPSLAG_SLEUTEL = "toepen-spel-v1";
 
 // Wichels toepen: vast tot 6 kaarten. Massems toepen: tot zoveel kaarten als
@@ -243,7 +243,6 @@ function renderSetup() {
       ? `Altijd 4 spelers · 6 straf rondes, daarna 4 troefrondes`
       : `Rondes tot 6 kaarten (6z), fout voorspeld = 0 punten`;
   document.getElementById("app").innerHTML = `
-    <h1>Toepen</h1>
     <div class="setup">
       <div class="variant-keuze" role="group" aria-label="Variant kiezen">
         <button type="button" data-actie="variant" data-variant="wichels"
@@ -863,7 +862,7 @@ async function controleerVersie() {
 // ---------- Start ----------
 if (typeof document !== "undefined") {
   laad();
-  document.getElementById("versie").textContent = `Toepen · v${APP_VERSIE}`;
+  document.getElementById("versie").textContent = `v${APP_VERSIE}`;
   document.getElementById("app").addEventListener("click", (e) => {
     const el = e.target.closest("[data-actie]");
     if (el) verwerkActie(el.dataset.actie, el);
