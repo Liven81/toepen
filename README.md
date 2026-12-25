@@ -1,7 +1,7 @@
 # Toepen
 
-Scorebord-PWA voor Toepen (twee varianten) en Kingen. Bij de start
-kies je welk spel je speelt.
+Scorebord-PWA voor Toepen (twee varianten), Kingen, Dubbel Kingen en
+Youssef. Bij de start kies je welk spel je speelt.
 
 ## Wichels toepen
 
@@ -41,3 +41,12 @@ gelijk maken aan het aantal kaarten.
 Webversie van de Swift Playgrounds-app `Toepen_OK.swiftpm`, met lokale opslag
 zodat een lopend spel bewaard blijft. Live via GitHub Pages:
 https://liven81.github.io/toepen/
+
+## Youssef
+
+- 2 tot 10 spelers, iedereen 5 kaarten
+- Mohammed roept met maximum 5 punten op hand, Ali mag tegenroepen
+- Ali lager: Mohammed verschil x10 strafpunten; Ali hoger: Ali verschil x10;
+  gelijk: Ali 10 strafpunten; anderen: verschil met Mohammed als strafpunten
+- Handpunten kunnen negatief zijn (3 jokers van -1)
+- Afvallen bij 50+ strafpunten; laatste overblijver wint
