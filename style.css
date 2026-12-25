@@ -327,3 +327,11 @@ button.hand-rij { width: 100%; text-align: left; font: inherit; }
 }
 .score-invoer.leeg { color: #9db29d; }
 .record-rij-score { font-size: 22px; font-weight: 800; }
+.record-worpen { font-size: 20px; font-weight: 700; opacity: .95; }
+.worpen-rij { display: flex; align-items: center; gap: 12px; }
+.worpen-keuze { display: flex; gap: 8px; flex: 1; }
+.worpen-knop {
+  flex: 1; font-size: 18px; font-weight: 700; padding: 12px 0;
+  background: #fff; border: 2px solid #dde7dd; border-radius: 12px; cursor: pointer; font: inherit;
+}
+.worpen-knop.gekozen { background: #14532d; border-color: #14532d; color: #fff; }
