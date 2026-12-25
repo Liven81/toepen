@@ -5,7 +5,7 @@
 // je haalt, deler laatst en mag het totaal niet gelijk maken aan het aantal
 // kaarten, juist = 10 + voorspelling (dubbel bij alle slagen vanaf 4 kaarten).
 
-const APP_VERSIE = "2.12";
+const APP_VERSIE = "2.13";
 const OPSLAG_SLEUTEL = "toepen-spel-v1";
 const OPSLAG_UNO = "uno-bewaarde-spellen-v1";
 
@@ -184,7 +184,7 @@ function nieuweYoussefInvoer() {
 
 // ---------- Uno ----------
 function nieuweUnoInvoer() {
-  return { straf: {}, typSpeler: 0, typTekst: "", typVers: true };
+  return { fase: "winnaar", winnaar: null, straf: {}, typSpeler: 0, typTekst: "", typVers: true };
 }
 
 // Bewaarde Uno-spellen: [{id, naam, datum, staat}] in localStorage.
@@ -359,7 +359,7 @@ function renderSetup() {
       </div>`}
       <div class="setup-label">Spelers</div>
       <div class="namen-grid ${staat.aantalSpelers > 4 ? "twee-kolommen" : ""}">${velden.join("")}</div>
-      ${["youssef", "uno"].includes(staat.variant) ? "" : `
+      ${staat.variant === "youssef" ? "" : `
       <label class="dealer-rij">
         <span>Wie deelt eerst?</span>
         <select id="start-deler">${opties.join("")}</select>
@@ -1033,45 +1033,74 @@ function renderUno() {
   const invoer = staat.uno;
   const totalen = unoTotalen();
   const laagste = Math.min(...totalen);
-  if (invoer.typSpeler === null || invoer.typSpeler === undefined ||
-      invoer.typSpeler >= staat.spelers.length) {
-    invoer.typSpeler = 0;
-    invoer.typTekst = invoer.straf[0] === undefined || invoer.straf[0] === null ? "" : String(invoer.straf[0]);
+  const deler = delerIndex(staat, staat.rondes.length);
+  if (invoer.fase === "straf" &&
+      (invoer.typSpeler === invoer.winnaar || invoer.typSpeler === null ||
+       invoer.typSpeler === undefined || invoer.typSpeler >= staat.spelers.length)) {
+    invoer.typSpeler = staat.spelers.findIndex((_, i) => i !== invoer.winnaar);
+    invoer.typTekst = invoer.straf[invoer.typSpeler] === undefined || invoer.straf[invoer.typSpeler] === null
+      ? "" : String(invoer.straf[invoer.typSpeler]);
     invoer.typVers = true;
   }
 
   const kop = staat.spelers.map((speler, i) => `
     <th class="speler">
-      <div class="naam-kaart">${esc(speler.naam)}</div>
+      <div class="naam-kaart ${i === deler ? "deler" : ""}">
+        ${i === deler ? '<span class="deler-label">Deler</span>' : ""}
+        ${esc(speler.naam)}
+      </div>
       <div class="totaal ${totalen[i] === laagste ? "leider" : ""}">${totalen[i]}</div>
     </th>`).join("");
 
   const rijen = staat.rondes.map((ronde, r) => {
-    const cellen = staat.spelers.map((speler) => {
+    const rondeDeler = ronde.deler !== undefined && ronde.deler !== null
+      ? ronde.deler : delerIndex(staat, r);
+    const cellen = staat.spelers.map((speler, i) => {
       const res = speler.resultaten[r];
       if (!res || res.straf === null || res.straf === undefined) return `<td class="cel"></td>`;
-      return `<td class="cel"><span class="resultaat ${res.straf === 0 ? "juist" : "fout"}">
-        ${res.straf === 0 ? "uit! 🎉" : "+" + res.straf}
+      const gewonnen = ronde.winnaar !== undefined && ronde.winnaar !== null
+        ? i === ronde.winnaar : res.straf === 0;
+      return `<td class="cel"><span class="resultaat ${gewonnen ? "juist" : "fout"}">
+        ${gewonnen ? "gewonnen 🎉" : "+" + res.straf}
       </span></td>`;
     }).join("");
     return `<tr>
-      <td class="ronde-cel kingen-label"><div class="kingen-naam">Ronde ${r + 1}</div></td>
+      <td class="ronde-cel kingen-label">
+        <div class="kingen-naam">Ronde ${r + 1}</div>
+        <div class="ronde-sub">Deler: ${esc(staat.spelers[rondeDeler].naam)}</div>
+      </td>
       ${cellen}
     </tr>`;
   }).join("");
 
-  const iedereen = staat.spelers.every((_, i) =>
-    invoer.straf[i] !== undefined && invoer.straf[i] !== null);
-  const iemandUit = staat.spelers.some((_, i) => invoer.straf[i] === 0);
-
-  document.getElementById("app").innerHTML = `
-    <div class="variant-titel">Uno${staat.bewaardNaam ? ` · ${esc(staat.bewaardNaam)}` : ""}</div>
+  let paneel = "";
+  if (invoer.fase !== "straf" || invoer.winnaar === null || invoer.winnaar === undefined) {
+    paneel = `
     <div class="keuze-paneel">
-      <div class="keuze-titel">Strafpunten ronde ${staat.rondes.length + 1}
-        <span class="keuze-sub">eigen kaarten tellen · wie uit is krijgt 0 · laagste totaal wint</span>
+      <div class="keuze-titel">Wie won ronde ${staat.rondes.length + 1}?
+        <span class="keuze-sub">${esc(staat.spelers[deler].naam)} deelt deze ronde</span>
+      </div>
+      <div class="keuze-knoppen">
+        ${staat.spelers.map((speler, i) =>
+          `<button type="button" data-actie="u-winnaar" data-speler="${i}">${esc(speler.naam)}</button>`).join("")}
+      </div>
+    </div>`;
+  } else {
+    const rest = staat.spelers.map((_, i) => i).filter((i) => i !== invoer.winnaar);
+    const iedereen = rest.every((i) => invoer.straf[i] !== undefined && invoer.straf[i] !== null);
+    paneel = `
+    <div class="keuze-paneel">
+      <div class="keuze-titel">${esc(staat.spelers[invoer.winnaar].naam)} won ronde ${staat.rondes.length + 1} 🎉
+        <span class="keuze-sub">Strafpunten van de rest ingeven · ${esc(staat.spelers[deler].naam)} deelde</span>
       </div>
       <div class="hand-rijen">
         ${staat.spelers.map((speler, i) => {
+          if (i === invoer.winnaar) {
+            return `<div class="hand-rij gekozen">
+              <span class="hand-naam">${esc(speler.naam)} <span class="rol-label">Winnaar</span></span>
+              <span class="hand-waarde">0</span>
+            </div>`;
+          }
           const waarde = invoer.straf[i];
           const gekozen = i === invoer.typSpeler;
           const toon = gekozen && invoer.typTekst !== "" && invoer.typTekst !== undefined
@@ -1091,10 +1120,15 @@ function renderUno() {
         <button type="button" data-actie="u-cijfer" data-cijfer="0">0</button>
         <button type="button" data-actie="u-volgende" aria-label="Volgende speler">↓</button>
       </div>
-      ${iedereen && !iemandUit ? `<div class="waarschuwing">Niemand heeft 0 — wie als eerste uit was, krijgt 0 strafpunten.</div>` : ""}
       <button type="button" class="start-knop afsluit-knop" data-actie="u-afsluiten"
-        ${!iedereen || !iemandUit ? "disabled" : ""}>Ronde afsluiten</button>
-    </div>
+        ${!iedereen ? "disabled" : ""}>Ronde afsluiten</button>
+      <button type="button" class="terug-knop" data-actie="u-opnieuw">Andere winnaar kiezen</button>
+    </div>`;
+  }
+
+  document.getElementById("app").innerHTML = `
+    <div class="variant-titel">Uno${staat.bewaardNaam ? ` · ${esc(staat.bewaardNaam)}` : ""}</div>
+    ${paneel}
     <div class="tabel-wrap">
       <table class="tabel-kingen">
         <thead><tr><th class="ronde-kop kingen-label"></th>${kop}</tr></thead>
@@ -1106,7 +1140,6 @@ function renderUno() {
       <button type="button" class="deel-knop" data-actie="deel-scores">📤 Deel scores</button>
       ${staat.rondes.length ? '<button type="button" class="reset-knop" data-actie="u-undo">Laatste ronde ongedaan maken</button>' : ""}
       ${staat.rondes.length ? '<button type="button" class="reset-knop" data-actie="u-stop">Stop spel · eindstand</button>' : ""}
-      <button type="button" class="deel-knop" data-actie="deel-scores">📤 Deel scores</button>
       <button type="button" class="reset-knop" data-actie="reset">Reset spel</button>
     </div>`;
 }
@@ -1141,10 +1174,13 @@ function unoWis() {
 }
 function unoSluitRondeAf() {
   const invoer = staat.uno;
-  if (!staat.spelers.every((_, i) => invoer.straf[i] !== undefined && invoer.straf[i] !== null)) return;
-  if (!staat.spelers.some((_, i) => invoer.straf[i] === 0)) return;
-  staat.rondes.push({ type: "uno" });
-  staat.spelers.forEach((sp, i) => sp.resultaten.push({ straf: invoer.straf[i] }));
+  if (invoer.winnaar === null || invoer.winnaar === undefined) return;
+  const rest = staat.spelers.map((_, i) => i).filter((i) => i !== invoer.winnaar);
+  if (!rest.every((i) => invoer.straf[i] !== undefined && invoer.straf[i] !== null)) return;
+  staat.rondes.push({ type: "uno", winnaar: invoer.winnaar,
+    deler: delerIndex(staat, staat.rondes.length) });
+  staat.spelers.forEach((sp, i) =>
+    sp.resultaten.push({ straf: i === invoer.winnaar ? 0 : invoer.straf[i] }));
   staat.uno = nieuweUnoInvoer();
   bewaar(); render();
 }
@@ -1583,10 +1619,28 @@ function verwerkActie(actie, el) {
     case "y-volgende": youssefVolgende(); break;
     case "y-afsluiten": youssefSluitRondeAf(); break;
     case "y-undo": youssefUndo(); break;
+    case "u-winnaar":
+      staat.uno.winnaar = Number(el.dataset.speler);
+      staat.uno.fase = "straf";
+      staat.uno.straf = {};
+      staat.uno.typSpeler = staat.spelers.findIndex((_, i) => i !== staat.uno.winnaar);
+      staat.uno.typTekst = "";
+      staat.uno.typVers = true;
+      bewaar(); render();
+      break;
+    case "u-opnieuw":
+      staat.uno = nieuweUnoInvoer();
+      bewaar(); render();
+      break;
     case "u-selecteer": unoSelecteer(Number(el.dataset.speler)); break;
     case "u-cijfer": unoCijfer(el.dataset.cijfer); break;
     case "u-wis": unoWis(); break;
-    case "u-volgende": unoSelecteer((staat.uno.typSpeler + 1) % staat.spelers.length); break;
+    case "u-volgende": {
+        let volgende = (staat.uno.typSpeler + 1) % staat.spelers.length;
+        if (volgende === staat.uno.winnaar) volgende = (volgende + 1) % staat.spelers.length;
+        unoSelecteer(volgende);
+      }
+      break;
     case "u-afsluiten": unoSluitRondeAf(); break;
     case "u-undo": unoUndo(); break;
     case "u-stop": staat.scherm = "einde"; bewaar(); render(); break;
