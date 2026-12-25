@@ -5,7 +5,7 @@
 // je haalt, deler laatst en mag het totaal niet gelijk maken aan het aantal
 // kaarten, juist = 10 + voorspelling (dubbel bij alle slagen vanaf 4 kaarten).
 
-const APP_VERSIE = "2.2";
+const APP_VERSIE = "2.3";
 const OPSLAG_SLEUTEL = "toepen-spel-v1";
 
 // Wichels toepen: vast tot 6 kaarten. Massems toepen: tot zoveel kaarten als
@@ -412,6 +412,8 @@ function renderSpel() {
 
 
 // ---------- Kingen ----------
+let troefBewerkenRonde = null;
+
 const TROEF_KLEUREN = [
   { symbool: "♠", naam: "schoppen", rood: false },
   { symbool: "♥", naam: "harten", rood: true },
@@ -441,8 +443,11 @@ function renderKingen() {
 
     let labelExtra = "";
     if (ronde.type === "troef" && actief) {
+      const zichtbareKleuren = kleur && troefBewerkenRonde !== r
+        ? TROEF_KLEUREN.filter((k) => k.symbool === kleur)
+        : TROEF_KLEUREN;
       labelExtra = `<div class="troef-keuze" role="group" aria-label="Troefkleur kiezen">
-        ${TROEF_KLEUREN.map((k) => `
+        ${zichtbareKleuren.map((k) => `
           <button type="button" data-actie="troef-kleur" data-kleur="${k.symbool}"
             class="${k.rood ? "rood" : ""} ${kleur === k.symbool ? "gekozen" : ""}"
             aria-label="Troef ${k.naam}">${k.symbool}</button>`).join("")}
@@ -532,6 +537,7 @@ function renderKingen() {
 }
 
 function gaNaarVolgendeRonde(r) {
+  troefBewerkenRonde = null;
   if (r < staat.rondes.length - 1) {
     staat.actieveRonde = r + 1;
   } else {
@@ -588,7 +594,14 @@ function kiesTroefKleur(kleur) {
   const r = staat.actieveRonde;
   if (r === null) return;
   if (!Array.isArray(staat.troefKleuren)) staat.troefKleuren = staat.rondes.map(() => null);
+  if (staat.troefKleuren[r] === kleur && troefBewerkenRonde !== r) {
+    // Nogmaals tikken op de gekozen kleur: alle kleuren terug tonen
+    troefBewerkenRonde = r;
+    render();
+    return;
+  }
   staat.troefKleuren[r] = kleur;
+  troefBewerkenRonde = null;
   bewaar();
   controleerKingenRonde(r);
   render();
