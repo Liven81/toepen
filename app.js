@@ -5,8 +5,9 @@
 // je haalt, deler laatst en mag het totaal niet gelijk maken aan het aantal
 // kaarten, juist = 10 + voorspelling (dubbel bij alle slagen vanaf 4 kaarten).
 
-const APP_VERSIE = "2.11";
+const APP_VERSIE = "2.12";
 const OPSLAG_SLEUTEL = "toepen-spel-v1";
+const OPSLAG_UNO = "uno-bewaarde-spellen-v1";
 
 // Wichels toepen: vast tot 6 kaarten. Massems toepen: tot zoveel kaarten als
 // er in een spel van 52 passen, met een plafond van 10. Beide: oplopen tot
@@ -43,7 +44,7 @@ function rondesVoor(variant, aantalSpelers) {
   if (variant === "kingen") return KINGEN_RONDES.map((r) => ({ ...r }));
   // Dubbel Kingen: rondes worden gekozen/toegevoegd tijdens het spel
   if (variant === "dubbel-kingen") return [];
-  if (variant === "youssef") return [];
+  if (variant === "youssef" || variant === "uno") return [];
   const max = maxKaarten(variant, aantalSpelers);
   const rondes = [];
   for (let k = 1; k <= max; k++) rondes.push({ kaarten: k, troef: true });
@@ -63,12 +64,13 @@ function variantNaam(variant) {
   if (variant === "kingen") return "Kingen";
   if (variant === "dubbel-kingen") return "Dubbel Kingen";
   if (variant === "youssef") return "Youssef";
+  if (variant === "uno") return "Uno";
   return "Wichels toepen";
 }
 
 function puntenVoor(ronde, resultaat, variant) {
   if (!resultaat) return 0;
-  if (variant === "youssef") return resultaat.straf || 0;
+  if (variant === "youssef" || variant === "uno") return resultaat.straf || 0;
   if (isKingen(variant)) {
     if (ronde.type === "aantal" || ronde.type === "troef") {
       return resultaat.aantal === null || resultaat.aantal === undefined
@@ -180,6 +182,22 @@ function nieuweYoussefInvoer() {
            typSpeler: null, typTekst: "", typVers: true };
 }
 
+// ---------- Uno ----------
+function nieuweUnoInvoer() {
+  return { straf: {}, typSpeler: 0, typTekst: "", typVers: true };
+}
+
+// Bewaarde Uno-spellen: [{id, naam, datum, staat}] in localStorage.
+function laadBewaardeUno() {
+  try {
+    const lijst = JSON.parse(localStorage.getItem(OPSLAG_UNO) || "[]");
+    return Array.isArray(lijst) ? lijst : [];
+  } catch (e) { return []; }
+}
+function bewaarBewaardeUno(lijst) {
+  try { localStorage.setItem(OPSLAG_UNO, JSON.stringify(lijst)); } catch (e) { /* opslag vol */ }
+}
+
 // Strafpunten voor 1 ronde. hand: {spelerIndex: handpunten} voor actieve spelers.
 function youssefStraf(mohammed, ali, hand) {
   const straf = {};
@@ -233,10 +251,10 @@ function laad() {
     const geladen = JSON.parse(ruw);
     if (geladen && Array.isArray(geladen.namen) && Array.isArray(geladen.spelers)) {
       staat = Object.assign(standaardStaat(), geladen);
-      if (!["massems", "kingen", "dubbel-kingen", "youssef"].includes(staat.variant)) staat.variant = "wichels";
+      if (!["massems", "kingen", "dubbel-kingen", "youssef", "uno"].includes(staat.variant)) staat.variant = "wichels";
       // Dubbel Kingen start bewust met een lege rondelijst (keuze per ronde)
       if (!Array.isArray(staat.rondes) ||
-          (!staat.rondes.length && staat.variant !== "dubbel-kingen" && staat.variant !== "youssef")) {
+          (!staat.rondes.length && !["dubbel-kingen", "youssef", "uno"].includes(staat.variant))) {
         staat.rondes = rondesVoor(staat.variant, staat.aantalSpelers);
       }
       if (!Array.isArray(staat.troefKleuren)) staat.troefKleuren = [];
@@ -285,6 +303,8 @@ function renderSetup() {
         ? `Altijd 4 spelers · elke strafronde 2× naar keuze van de deler, daarna 8 troefrondes`
         : staat.variant === "youssef"
           ? `2 tot 10 spelers · Mohammed roept met max 5 op hand, Ali mag tegenroepen · afvallen bij 50 strafpunten`
+          : staat.variant === "uno"
+            ? `2 tot 10 spelers · iedereen telt zijn eigen kaarten als strafpunten · laagste totaal wint · spellen bewaren kan`
       : `Rondes tot 6 kaarten (6z), fout voorspeld = 0 punten`;
   document.getElementById("app").innerHTML = `
     <div class="setup">
@@ -315,10 +335,16 @@ function renderSetup() {
           <span class="spel-sub">4 spelers · deler kiest de rondes</span>
         </button>
         <button type="button" data-actie="variant" data-variant="youssef"
-          class="spel-kaart breed ${staat.variant === "youssef" ? "gekozen" : ""}">
+          class="spel-kaart ${staat.variant === "youssef" ? "gekozen" : ""}">
           <span class="spel-symbool">🃏</span>
           <span class="spel-naam">Youssef</span>
           <span class="spel-sub">2–10 spelers · Mohammed &amp; Ali · afvallen bij 50</span>
+        </button>
+        <button type="button" data-actie="variant" data-variant="uno"
+          class="spel-kaart ${staat.variant === "uno" ? "gekozen" : ""}">
+          <span class="spel-symbool">🔴</span>
+          <span class="spel-naam">Uno</span>
+          <span class="spel-sub">2–10 spelers · strafpunten · laagste wint</span>
         </button>
       </div>
       <div class="variant-info">${rondesInfo}</div>
@@ -326,19 +352,20 @@ function renderSetup() {
       <div class="stepper-row">
         <span>Aantal spelers</span>
         <span class="stepper">
-          <button type="button" data-actie="minder-spelers" ${staat.aantalSpelers <= (staat.variant === "youssef" ? 2 : 3) ? "disabled" : ""} aria-label="Minder spelers">−</button>
+          <button type="button" data-actie="minder-spelers" ${staat.aantalSpelers <= (["youssef", "uno"].includes(staat.variant) ? 2 : 3) ? "disabled" : ""} aria-label="Minder spelers">−</button>
           <span class="aantal">${staat.aantalSpelers}</span>
-          <button type="button" data-actie="meer-spelers" ${staat.aantalSpelers >= (staat.variant === "youssef" ? 10 : 8) ? "disabled" : ""} aria-label="Meer spelers">+</button>
+          <button type="button" data-actie="meer-spelers" ${staat.aantalSpelers >= (["youssef", "uno"].includes(staat.variant) ? 10 : 8) ? "disabled" : ""} aria-label="Meer spelers">+</button>
         </span>
       </div>`}
       <div class="setup-label">Spelers</div>
       <div class="namen-grid ${staat.aantalSpelers > 4 ? "twee-kolommen" : ""}">${velden.join("")}</div>
-      ${staat.variant === "youssef" ? "" : `
+      ${["youssef", "uno"].includes(staat.variant) ? "" : `
       <label class="dealer-rij">
         <span>Wie deelt eerst?</span>
         <select id="start-deler">${opties.join("")}</select>
       </label>`}
       <button type="button" class="start-knop" data-actie="start">Start spel</button>
+      ${bewaardeUnoHtml()}
     </div>`;
 
   document.querySelectorAll("[data-naam]").forEach((veld) => {
@@ -357,6 +384,26 @@ function renderSetup() {
   });
 }
 
+function bewaardeUnoHtml() {
+  const lijst = laadBewaardeUno();
+  if (!lijst.length) return "";
+  const rijen = lijst.map((spel) => {
+    const spelers = (spel.staat.spelers || []).map((sp) => sp.naam).join(", ");
+    const rondes = (spel.staat.rondes || []).length;
+    const datum = new Date(spel.datum).toLocaleDateString("nl-BE",
+      { day: "numeric", month: "short", year: "numeric" });
+    return `<div class="bewaard-rij">
+      <button type="button" class="bewaard-hoofd" data-actie="hervat-uno" data-id="${spel.id}">
+        <span class="bewaard-naam">🔴 ${esc(spel.naam)}</span>
+        <span class="bewaard-sub">${esc(spelers)} · ${rondes} ronde${rondes === 1 ? "" : "s"} · ${datum}</span>
+      </button>
+      <button type="button" class="bewaard-verwijder" data-actie="verwijder-uno" data-id="${spel.id}"
+        aria-label="Bewaard spel verwijderen">🗑</button>
+    </div>`;
+  }).join("");
+  return `<div class="setup-label">Bewaarde Uno-spellen</div><div class="bewaard-lijst">${rijen}</div>`;
+}
+
 function startSpel() {
   staat.rondes = rondesVoor(staat.variant, staat.aantalSpelers);
   staat.troefKleuren = staat.rondes.map(() => null);
@@ -365,8 +412,11 @@ function startSpel() {
     staat.spelers.push({ naam: spelerNaam(i), resultaten: nieuweResultaten(staat.rondes) });
   }
   if (staat.startDeler >= staat.aantalSpelers) staat.startDeler = 0;
-  staat.actieveRonde = (staat.variant === "dubbel-kingen" || staat.variant === "youssef") ? null : 0;
+  staat.actieveRonde = ["dubbel-kingen", "youssef", "uno"].includes(staat.variant) ? null : 0;
   staat.youssef = nieuweYoussefInvoer();
+  staat.uno = nieuweUnoInvoer();
+  staat.bewaardId = null;
+  staat.bewaardNaam = null;
   staat.winnaar = null;
   staat.scherm = "spel";
   bewaar();
@@ -377,6 +427,7 @@ function startSpel() {
 function renderSpel() {
   if (isKingen(staat.variant)) { renderKingen(); return; }
   if (staat.variant === "youssef") { renderYoussef(); return; }
+  if (staat.variant === "uno") { renderUno(); return; }
   const totalen = staat.spelers.map((speler) => totaalPunten(speler, staat));
   const hoogste = Math.max(...totalen, 0);
   const delerActief = staat.actieveRonde === null ? -1 : delerIndex(staat, staat.actieveRonde);
@@ -480,6 +531,7 @@ function renderSpel() {
     </div>
     <div class="acties">
       ${allesKlaar ? '<button type="button" class="start-knop" data-actie="naar-einde">Naar de eindstand</button>' : ""}
+      <button type="button" class="deel-knop" data-actie="deel-scores">📤 Deel scores</button>
       <button type="button" class="reset-knop" data-actie="reset">Reset spel</button>
     </div>`;
 }
@@ -633,6 +685,7 @@ function renderKingen() {
     </div>
     <div class="acties">
       ${allesKlaar ? '<button type="button" class="start-knop" data-actie="naar-einde">Naar de eindstand</button>' : ""}
+      <button type="button" class="deel-knop" data-actie="deel-scores">📤 Deel scores</button>
       <button type="button" class="reset-knop" data-actie="reset">Reset spel</button>
     </div>`;
 }
@@ -860,6 +913,7 @@ function renderYoussef() {
     </div>
     <div class="acties">
       ${staat.rondes.length ? '<button type="button" class="reset-knop" data-actie="y-undo">Laatste ronde ongedaan maken</button>' : ""}
+      <button type="button" class="deel-knop" data-actie="deel-scores">📤 Deel scores</button>
       <button type="button" class="reset-knop" data-actie="reset">Reset spel</button>
     </div>`;
 }
@@ -968,6 +1022,270 @@ function youssefUndo() {
   render();
 }
 
+
+// ---------- Uno-scherm ----------
+function unoTotalen() {
+  return staat.spelers.map((sp) => totaalPunten(sp, staat));
+}
+
+function renderUno() {
+  if (!staat.uno) staat.uno = nieuweUnoInvoer();
+  const invoer = staat.uno;
+  const totalen = unoTotalen();
+  const laagste = Math.min(...totalen);
+  if (invoer.typSpeler === null || invoer.typSpeler === undefined ||
+      invoer.typSpeler >= staat.spelers.length) {
+    invoer.typSpeler = 0;
+    invoer.typTekst = invoer.straf[0] === undefined || invoer.straf[0] === null ? "" : String(invoer.straf[0]);
+    invoer.typVers = true;
+  }
+
+  const kop = staat.spelers.map((speler, i) => `
+    <th class="speler">
+      <div class="naam-kaart">${esc(speler.naam)}</div>
+      <div class="totaal ${totalen[i] === laagste ? "leider" : ""}">${totalen[i]}</div>
+    </th>`).join("");
+
+  const rijen = staat.rondes.map((ronde, r) => {
+    const cellen = staat.spelers.map((speler) => {
+      const res = speler.resultaten[r];
+      if (!res || res.straf === null || res.straf === undefined) return `<td class="cel"></td>`;
+      return `<td class="cel"><span class="resultaat ${res.straf === 0 ? "juist" : "fout"}">
+        ${res.straf === 0 ? "uit! 🎉" : "+" + res.straf}
+      </span></td>`;
+    }).join("");
+    return `<tr>
+      <td class="ronde-cel kingen-label"><div class="kingen-naam">Ronde ${r + 1}</div></td>
+      ${cellen}
+    </tr>`;
+  }).join("");
+
+  const iedereen = staat.spelers.every((_, i) =>
+    invoer.straf[i] !== undefined && invoer.straf[i] !== null);
+  const iemandUit = staat.spelers.some((_, i) => invoer.straf[i] === 0);
+
+  document.getElementById("app").innerHTML = `
+    <div class="variant-titel">Uno${staat.bewaardNaam ? ` · ${esc(staat.bewaardNaam)}` : ""}</div>
+    <div class="keuze-paneel">
+      <div class="keuze-titel">Strafpunten ronde ${staat.rondes.length + 1}
+        <span class="keuze-sub">eigen kaarten tellen · wie uit is krijgt 0 · laagste totaal wint</span>
+      </div>
+      <div class="hand-rijen">
+        ${staat.spelers.map((speler, i) => {
+          const waarde = invoer.straf[i];
+          const gekozen = i === invoer.typSpeler;
+          const toon = gekozen && invoer.typTekst !== "" && invoer.typTekst !== undefined
+            ? invoer.typTekst
+            : (waarde === undefined || waarde === null ? "–" : waarde);
+          return `<button type="button" class="hand-rij ${gekozen ? "gekozen" : ""}"
+            data-actie="u-selecteer" data-speler="${i}">
+            <span class="hand-naam">${esc(speler.naam)}</span>
+            <span class="hand-waarde ${toon === "–" ? "leeg" : ""}">${toon}</span>
+          </button>`;
+        }).join("")}
+      </div>
+      <div class="cijferklavier" role="group" aria-label="Strafpunten intikken">
+        ${[1,2,3,4,5,6,7,8,9].map((c) =>
+          `<button type="button" data-actie="u-cijfer" data-cijfer="${c}">${c}</button>`).join("")}
+        <button type="button" data-actie="u-wis" aria-label="Wissen">⌫</button>
+        <button type="button" data-actie="u-cijfer" data-cijfer="0">0</button>
+        <button type="button" data-actie="u-volgende" aria-label="Volgende speler">↓</button>
+      </div>
+      ${iedereen && !iemandUit ? `<div class="waarschuwing">Niemand heeft 0 — wie als eerste uit was, krijgt 0 strafpunten.</div>` : ""}
+      <button type="button" class="start-knop afsluit-knop" data-actie="u-afsluiten"
+        ${!iedereen || !iemandUit ? "disabled" : ""}>Ronde afsluiten</button>
+    </div>
+    <div class="tabel-wrap">
+      <table class="tabel-kingen">
+        <thead><tr><th class="ronde-kop kingen-label"></th>${kop}</tr></thead>
+        <tbody>${rijen}</tbody>
+      </table>
+    </div>
+    <div class="acties">
+      <button type="button" class="bewaar-knop" data-actie="bewaar-uno">💾 Bewaar spel</button>
+      <button type="button" class="deel-knop" data-actie="deel-scores">📤 Deel scores</button>
+      ${staat.rondes.length ? '<button type="button" class="reset-knop" data-actie="u-undo">Laatste ronde ongedaan maken</button>' : ""}
+      ${staat.rondes.length ? '<button type="button" class="reset-knop" data-actie="u-stop">Stop spel · eindstand</button>' : ""}
+      <button type="button" class="deel-knop" data-actie="deel-scores">📤 Deel scores</button>
+      <button type="button" class="reset-knop" data-actie="reset">Reset spel</button>
+    </div>`;
+}
+
+function unoTypSync() {
+  const invoer = staat.uno;
+  if (!invoer.typTekst) delete invoer.straf[invoer.typSpeler];
+  else invoer.straf[invoer.typSpeler] = parseInt(invoer.typTekst, 10);
+}
+function unoSelecteer(i) {
+  staat.uno.typSpeler = i;
+  staat.uno.typTekst = staat.uno.straf[i] === undefined || staat.uno.straf[i] === null
+    ? "" : String(staat.uno.straf[i]);
+  staat.uno.typVers = true;
+  bewaar(); render();
+}
+function unoCijfer(cijfer) {
+  const invoer = staat.uno;
+  if (invoer.typVers) {
+    invoer.typTekst = String(cijfer);
+    invoer.typVers = false;
+  } else {
+    if ((invoer.typTekst || "").length >= 3) return;
+    invoer.typTekst = (invoer.typTekst || "") + cijfer;
+  }
+  unoTypSync(); bewaar(); render();
+}
+function unoWis() {
+  staat.uno.typTekst = (staat.uno.typTekst || "").slice(0, -1);
+  staat.uno.typVers = false;
+  unoTypSync(); bewaar(); render();
+}
+function unoSluitRondeAf() {
+  const invoer = staat.uno;
+  if (!staat.spelers.every((_, i) => invoer.straf[i] !== undefined && invoer.straf[i] !== null)) return;
+  if (!staat.spelers.some((_, i) => invoer.straf[i] === 0)) return;
+  staat.rondes.push({ type: "uno" });
+  staat.spelers.forEach((sp, i) => sp.resultaten.push({ straf: invoer.straf[i] }));
+  staat.uno = nieuweUnoInvoer();
+  bewaar(); render();
+}
+function unoUndo() {
+  if (!staat.rondes.length) return;
+  staat.rondes.pop();
+  staat.spelers.forEach((sp) => sp.resultaten.pop());
+  staat.uno = nieuweUnoInvoer();
+  staat.scherm = "spel";
+  bewaar(); render();
+}
+
+// ---------- Uno bewaren / hervatten / verwijderen ----------
+function toonBewaarUnoModal() {
+  const standaardNaam = staat.bewaardNaam ||
+    `Uno · ${staat.spelers.map((sp) => sp.naam).join(" & ")}`;
+  const achtergrond = document.createElement("div");
+  achtergrond.className = "modal-achtergrond";
+  achtergrond.innerHTML = `
+    <div class="modal" role="dialog" aria-label="Uno-spel bewaren">
+      <h2>💾 Spel bewaren</h2>
+      <p>Geef het spel een naam. Je vindt het terug op het startscherm en schrijft later gewoon verder.</p>
+      <input class="naam-veld" id="bewaar-naam" type="text" autocomplete="off" value="${esc(standaardNaam)}">
+      <button type="button" class="neutraal" data-bewaar="ja">Bewaren</button>
+      <button type="button" class="annuleer" data-bewaar="annuleer">Annuleren</button>
+    </div>`;
+  achtergrond.addEventListener("click", (e) => {
+    const keuze = e.target.dataset ? e.target.dataset.bewaar : null;
+    if (!keuze && e.target !== achtergrond) return;
+    if (keuze === "ja") {
+      const naam = document.getElementById("bewaar-naam").value.trim() || standaardNaam;
+      const lijst = laadBewaardeUno();
+      const id = staat.bewaardId || "uno-" + Date.now();
+      const snapshot = JSON.parse(JSON.stringify(staat));
+      snapshot.bewaardId = id;
+      snapshot.bewaardNaam = naam;
+      snapshot.scherm = "spel";
+      const bestaand = lijst.findIndex((spel) => spel.id === id);
+      const item = { id, naam, datum: Date.now(), staat: snapshot };
+      if (bestaand >= 0) lijst[bestaand] = item; else lijst.unshift(item);
+      bewaarBewaardeUno(lijst);
+      staat.bewaardId = id;
+      staat.bewaardNaam = naam;
+      bewaar();
+      toonToast(`"${naam}" bewaard.`);
+    }
+    achtergrond.remove();
+    render();
+  });
+  document.body.appendChild(achtergrond);
+  const veld = document.getElementById("bewaar-naam");
+  veld.focus();
+  veld.select();
+}
+
+function hervatUno(id) {
+  const spel = laadBewaardeUno().find((s) => s.id === id);
+  if (!spel) { toonToast("Bewaard spel niet gevonden."); render(); return; }
+  staat = Object.assign(standaardStaat(), JSON.parse(JSON.stringify(spel.staat)));
+  staat.scherm = "spel";
+  if (!staat.uno) staat.uno = nieuweUnoInvoer();
+  bewaar(); render();
+}
+
+function toonVerwijderUnoModal(id) {
+  const spel = laadBewaardeUno().find((s) => s.id === id);
+  if (!spel) return;
+  const achtergrond = document.createElement("div");
+  achtergrond.className = "modal-achtergrond";
+  achtergrond.innerHTML = `
+    <div class="modal" role="dialog" aria-label="Bewaard spel verwijderen">
+      <h2>Bewaard spel verwijderen?</h2>
+      <p>"${esc(spel.naam)}" wordt definitief verwijderd.</p>
+      <button type="button" class="gevaar" data-verwijder="ja">Verwijderen</button>
+      <button type="button" class="annuleer" data-verwijder="annuleer">Annuleren</button>
+    </div>`;
+  achtergrond.addEventListener("click", (e) => {
+    const keuze = e.target.dataset ? e.target.dataset.verwijder : null;
+    if (!keuze && e.target !== achtergrond) return;
+    if (keuze === "ja") {
+      bewaarBewaardeUno(laadBewaardeUno().filter((s) => s.id !== id));
+      if (staat.bewaardId === id) { staat.bewaardId = null; staat.bewaardNaam = null; bewaar(); }
+    }
+    achtergrond.remove();
+    render();
+  });
+  document.body.appendChild(achtergrond);
+}
+
+// ---------- Scores delen (WhatsApp / e-mail / kopiëren) ----------
+function scoresTekst() {
+  const laagsteWint = staat.variant === "uno" || staat.variant === "youssef";
+  const ranglijst = staat.spelers
+    .map((sp) => ({ naam: sp.naam, punten: totaalPunten(sp, staat) }))
+    .sort((a, b) => laagsteWint ? a.punten - b.punten : b.punten - a.punten);
+  const datum = new Date().toLocaleDateString("nl-BE",
+    { day: "numeric", month: "long", year: "numeric" });
+  const titel = staat.variant === "uno" && staat.bewaardNaam
+    ? `${variantNaam(staat.variant)} · ${staat.bewaardNaam}`
+    : variantNaam(staat.variant);
+  const regels = ranglijst.map((s, i) =>
+    `${i + 1}. ${s.naam} — ${s.punten}${laagsteWint ? " strafpunten" : " pt"}`);
+  return `🃏 ${titel} (${datum})\n${regels.join("\n")}\n` +
+    `Na ${staat.rondes.length} ronde${staat.rondes.length === 1 ? "" : "s"}.`;
+}
+
+function toonDeelModal() {
+  const tekst = scoresTekst();
+  const onderwerp = `Scores ${variantNaam(staat.variant)}`;
+  const achtergrond = document.createElement("div");
+  achtergrond.className = "modal-achtergrond";
+  achtergrond.innerHTML = `
+    <div class="modal" role="dialog" aria-label="Scores delen">
+      <h2>📤 Scores delen</h2>
+      <pre class="deel-voorbeeld">${esc(tekst)}</pre>
+      <a class="deel-link whatsapp" href="https://wa.me/?text=${encodeURIComponent(tekst)}"
+        target="_blank" rel="noopener">Via WhatsApp</a>
+      <a class="deel-link mail" href="mailto:?subject=${encodeURIComponent(onderwerp)}&body=${encodeURIComponent(tekst)}">Via e-mail</a>
+      <button type="button" class="neutraal" data-deel="kopieer">Kopieer tekst</button>
+      <button type="button" class="annuleer" data-deel="annuleer">Annuleren</button>
+    </div>`;
+  achtergrond.addEventListener("click", async (e) => {
+    const keuze = e.target.dataset ? e.target.dataset.deel : null;
+    if (keuze === "kopieer") {
+      try {
+        await navigator.clipboard.writeText(tekst);
+        toonToast("Scores gekopieerd.");
+      } catch (err) {
+        toonToast("Kopiëren lukte niet op dit toestel.");
+      }
+      achtergrond.remove();
+      return;
+    }
+    if (keuze === "annuleer" || e.target === achtergrond ||
+        (e.target.classList && e.target.classList.contains("deel-link"))) {
+      achtergrond.remove();
+    }
+  });
+  document.body.appendChild(achtergrond);
+}
+
 function wijzigVoorspelling(spelerIndex, richting) {
   const r = staat.actieveRonde;
   if (r === null) return;
@@ -1065,6 +1383,7 @@ function controleerMassemsRonde(r) {
 // ---------- Einde ----------
 function renderEinde() {
   if (staat.variant === "youssef") { renderEindeYoussef(); return; }
+  if (staat.variant === "uno") { renderEindeUno(); return; }
   const ranglijst = staat.spelers
     .map((s) => ({ naam: s.naam, punten: totaalPunten(s, staat) }))
     .sort((a, b) => b.punten - a.punten);
@@ -1084,6 +1403,35 @@ function renderEinde() {
       <div class="knoppen">
         <button type="button" class="start-knop" data-actie="opnieuw-zelfde">Nog een spel, zelfde spelers</button>
         <button type="button" class="tweede-knop" data-actie="naar-tabel">Bekijk de scoretabel</button>
+        <button type="button" class="tweede-knop" data-actie="deel-scores">📤 Deel scores</button>
+        <button type="button" class="tweede-knop" data-actie="nieuw-spel">Nieuw spel met andere spelers</button>
+      </div>
+    </div>`;
+}
+
+function renderEindeUno() {
+  const totalen = unoTotalen();
+  const ranglijst = staat.spelers
+    .map((s, i) => ({ naam: s.naam, punten: totalen[i] }))
+    .sort((a, b) => a.punten - b.punten);
+  const winnaar = ranglijst[0];
+  const gedeeld = ranglijst.filter((s) => s.punten === winnaar.punten).length > 1;
+  document.getElementById("app").innerHTML = `
+    <div class="einde">
+      <div class="variant-titel">Uno${staat.bewaardNaam ? ` · ${esc(staat.bewaardNaam)}` : ""}</div>
+      <div class="trofee">🏆</div>
+      <h2>${gedeeld ? "Gedeelde winst!" : `${esc(winnaar.naam)} wint!`}</h2>
+      <div class="ranglijst">
+        ${ranglijst.map((s, i) => `
+          <div class="rij"><span>${i + 1}. ${esc(s.naam)}</span><span class="punten">${s.punten} strafpunten</span></div>
+        `).join("")}
+      </div>
+      <div class="knoppen">
+        <button type="button" class="start-knop" data-actie="u-verder">Verder spelen</button>
+        <button type="button" class="tweede-knop" data-actie="bewaar-uno">💾 Bewaar spel</button>
+        <button type="button" class="tweede-knop" data-actie="deel-scores">📤 Deel scores</button>
+        <button type="button" class="tweede-knop" data-actie="u-undo">Laatste ronde ongedaan maken</button>
+        <button type="button" class="tweede-knop" data-actie="opnieuw-zelfde">Nog een spel, zelfde spelers</button>
         <button type="button" class="tweede-knop" data-actie="nieuw-spel">Nieuw spel met andere spelers</button>
       </div>
     </div>`;
@@ -1110,6 +1458,7 @@ function renderEindeYoussef() {
       <div class="knoppen">
         <button type="button" class="start-knop" data-actie="opnieuw-zelfde">Nog een spel, zelfde spelers</button>
         <button type="button" class="tweede-knop" data-actie="y-undo">Laatste ronde ongedaan maken</button>
+        <button type="button" class="tweede-knop" data-actie="deel-scores">📤 Deel scores</button>
         <button type="button" class="tweede-knop" data-actie="nieuw-spel">Nieuw spel met andere spelers</button>
       </div>
     </div>`;
@@ -1164,22 +1513,22 @@ function render() {
 function verwerkActie(actie, el) {
   switch (actie) {
     case "meer-spelers":
-      if (staat.aantalSpelers < (staat.variant === "youssef" ? 10 : 8)) {
+      if (staat.aantalSpelers < (["youssef", "uno"].includes(staat.variant) ? 10 : 8)) {
         staat.aantalSpelers++;
         while (staat.namen.length < staat.aantalSpelers) staat.namen.push("");
         bewaar(); render();
       }
       break;
     case "minder-spelers":
-      if (staat.aantalSpelers > (staat.variant === "youssef" ? 2 : 3)) {
+      if (staat.aantalSpelers > (["youssef", "uno"].includes(staat.variant) ? 2 : 3)) {
         staat.aantalSpelers--;
         if (staat.startDeler >= staat.aantalSpelers) staat.startDeler = 0;
         bewaar(); render();
       }
       break;
     case "variant":
-      staat.variant = ["massems", "kingen", "dubbel-kingen", "youssef"].includes(el.dataset.variant) ? el.dataset.variant : "wichels";
-      if (staat.variant === "youssef") {
+      staat.variant = ["massems", "kingen", "dubbel-kingen", "youssef", "uno"].includes(el.dataset.variant) ? el.dataset.variant : "wichels";
+      if (staat.variant === "youssef" || staat.variant === "uno") {
         staat.aantalSpelers = Math.min(10, Math.max(2, staat.aantalSpelers));
         while (staat.namen.length < staat.aantalSpelers) staat.namen.push("");
       } else if (staat.aantalSpelers > 8) {
@@ -1234,6 +1583,18 @@ function verwerkActie(actie, el) {
     case "y-volgende": youssefVolgende(); break;
     case "y-afsluiten": youssefSluitRondeAf(); break;
     case "y-undo": youssefUndo(); break;
+    case "u-selecteer": unoSelecteer(Number(el.dataset.speler)); break;
+    case "u-cijfer": unoCijfer(el.dataset.cijfer); break;
+    case "u-wis": unoWis(); break;
+    case "u-volgende": unoSelecteer((staat.uno.typSpeler + 1) % staat.spelers.length); break;
+    case "u-afsluiten": unoSluitRondeAf(); break;
+    case "u-undo": unoUndo(); break;
+    case "u-stop": staat.scherm = "einde"; bewaar(); render(); break;
+    case "u-verder": staat.scherm = "spel"; bewaar(); render(); break;
+    case "bewaar-uno": toonBewaarUnoModal(); break;
+    case "hervat-uno": hervatUno(el.dataset.id); break;
+    case "verwijder-uno": toonVerwijderUnoModal(el.dataset.id); break;
+    case "deel-scores": toonDeelModal(); break;
     case "gehaald-plus": wijzigGehaald(Number(el.dataset.speler), 1); break;
     case "gehaald-min": wijzigGehaald(Number(el.dataset.speler), -1); break;
     case "juist": markeer(Number(el.dataset.speler), true); break;
@@ -1250,7 +1611,14 @@ function verwerkActie(actie, el) {
       bewaar(); render();
       break;
     case "opnieuw-zelfde":
-      if (staat.variant === "youssef") {
+      if (staat.variant === "uno") {
+        staat.rondes = [];
+        staat.spelers.forEach((s) => { s.resultaten = []; });
+        staat.uno = nieuweUnoInvoer();
+        staat.bewaardId = null;
+        staat.bewaardNaam = null;
+        staat.actieveRonde = null;
+      } else if (staat.variant === "youssef") {
         staat.rondes = [];
         staat.spelers.forEach((s) => { s.resultaten = []; });
         staat.youssef = nieuweYoussefInvoer();
@@ -1327,6 +1695,6 @@ if (typeof module !== "undefined" && module.exports) {
     RONDES, rondesVoor, maxKaarten, rondeTitel, variantNaam, puntenVoor,
     totaalPunten, delerIndex, totaalVoorspeld, totaalGehaald,
     verbodenVoorDeler, volgendeVoorspeller, nieuweResultaten,
-    KINGEN_RONDES, STRAF_RONDES, totaalAantal, kingenRondeKlaar, youssefStraf,
+    KINGEN_RONDES, STRAF_RONDES, totaalAantal, kingenRondeKlaar, youssefStraf, nieuweUnoInvoer,
   };
 }
