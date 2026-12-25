@@ -34,7 +34,7 @@ button:disabled { opacity: .35; cursor: default; }
 .toast[hidden] { display: none; }
 
 /* ---------- Setup ---------- */
-.setup { max-width: 420px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+.setup { max-width: 620px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
 .stepper-row {
   display: flex; align-items: center; justify-content: space-between;
   background: #fff; border-radius: 14px; padding: 14px 18px; font-size: 18px;
@@ -159,15 +159,27 @@ tr.actief .ronde-nummer { font-size: 40px; }
 .modal .annuleer { background: none; color: #2563eb; }
 
 /* ---------- Variantkeuze ---------- */
-.variant-keuze {
-  display: flex; background: #e7efe7; border-radius: 14px; padding: 4px; gap: 4px;
+.setup-label {
+  font-size: 13px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase;
+  color: #5b6b5b; margin: 6px 2px -6px;
 }
-.variant-keuze button {
-  flex: 1; padding: 13px 8px; border-radius: 11px; font-size: 17px; font-weight: 700;
-  color: #14532d;
+.variant-keuze { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.spel-kaart {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  background: #fff; border: 2px solid #dde7dd; border-radius: 18px;
+  padding: 16px 18px; text-align: left; color: #1a1a1a;
+  box-shadow: 0 1px 4px rgba(0,0,0,.06);
 }
-.variant-keuze button.gekozen { background: #16a34a; color: #fff; }
-.variant-info { text-align: center; color: #5b665b; font-size: 15px; margin-top: -8px; }
+.spel-kaart.breed { grid-column: span 2; }
+.spel-symbool { font-size: 26px; line-height: 1.1; color: #14532d; }
+.spel-symbool.rood { color: #dc2626; }
+.spel-naam { font-size: 20px; font-weight: 800; }
+.spel-sub { font-size: 14px; color: #5b6b5b; }
+.spel-kaart.gekozen { background: #16a34a; border-color: #16a34a; color: #fff; }
+.spel-kaart.gekozen .spel-symbool, .spel-kaart.gekozen .spel-sub { color: #dcf2e2; }
+.variant-info { text-align: center; color: #5b665b; font-size: 15px; margin-top: -4px; }
+.namen-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
+.namen-grid.twee-kolommen { grid-template-columns: 1fr 1fr; }
 .variant-titel {
   text-align: center; font-size: 20px; font-weight: 800; color: #14532d;
   margin: 2px 0 8px;
