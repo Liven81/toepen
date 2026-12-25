@@ -320,3 +320,10 @@ button.hand-rij { width: 100%; text-align: left; font: inherit; }
 }
 .record-rij span:first-child { font-size: 24px; }
 .keuze-knoppen button.gekozen { background: #14532d; color: #fff; }
+.record-score { font-size: 72px; font-weight: 800; line-height: 1.1; }
+.score-invoer {
+  font-size: 48px; font-weight: 800; text-align: center;
+  background: #f7faf7; border: 2px solid #dde7dd; border-radius: 14px; padding: 10px;
+}
+.score-invoer.leeg { color: #9db29d; }
+.record-rij-score { font-size: 22px; font-weight: 800; }
