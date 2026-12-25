@@ -291,3 +291,32 @@ button.hand-rij { width: 100%; text-align: left; font: inherit; }
 }
 .deel-link.whatsapp { background: #25d366; color: #fff; }
 .deel-link.mail { background: #eef2ee; color: #14532d; }
+
+/* ---------- Pietjesbak ---------- */
+.record-paneel {
+  background: linear-gradient(135deg, #14532d, #166534); color: #fff;
+  border-radius: 16px; padding: 18px; text-align: center;
+  display: flex; flex-direction: column; gap: 6px;
+  box-shadow: 0 2px 8px rgba(0,0,0,.15);
+}
+.record-label { font-size: 15px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; opacity: .9; }
+.record-stenen { font-size: 56px; line-height: 1.1; }
+.record-naam { font-size: 20px; font-weight: 800; }
+.record-leeg { font-size: 17px; opacity: .85; padding: 10px 0; }
+.steen-rij { display: flex; align-items: center; gap: 12px; }
+.steen-label { font-weight: 700; min-width: 64px; }
+.steen-keuze { display: flex; gap: 6px; flex: 1; }
+.steen-knop {
+  flex: 1; font-size: 30px; line-height: 1; padding: 8px 0;
+  background: #fff; border: 2px solid #dde7dd; border-radius: 10px; cursor: pointer;
+}
+.steen-knop.gekozen { background: #14532d; border-color: #14532d; color: #fff; }
+.worp-voorbeeld { font-size: 17px; text-align: center; }
+.record-lijst { display: flex; flex-direction: column; gap: 8px; }
+.record-rij {
+  display: flex; justify-content: space-between; gap: 12px; align-items: center;
+  background: #f7faf7; border: 1px solid #dde7dd; border-radius: 10px; padding: 8px 14px;
+  font-size: 16px;
+}
+.record-rij span:first-child { font-size: 24px; }
+.keuze-knoppen button.gekozen { background: #14532d; color: #fff; }
