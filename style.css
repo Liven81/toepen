@@ -218,3 +218,19 @@ tr.actief .kingen-naam { font-size: 21px; color: #14532d; }
 }
 .keuze-knoppen button:disabled { opacity: .35; }
 .keuze-sub { display: block; font-size: 13px; font-weight: 600; color: #5b6b5b; margin-top: 3px; }
+.naam-kaart.afgevallen { opacity: .45; text-decoration: line-through; }
+.afgevallen-label { background: #b91c1c; }
+.rol-label {
+  display: inline-block; background: #14532d; color: #fff; border-radius: 6px;
+  padding: 1px 7px; font-size: 12px; font-weight: 800; margin-right: 6px; vertical-align: 2px;
+}
+.hand-rijen { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.hand-rij {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  background: #f7faf7; border: 1px solid #dde7dd; border-radius: 12px; padding: 8px 14px;
+}
+.hand-naam { font-size: 18px; font-weight: 700; }
+.afsluit-knop { width: 100%; }
+.afsluit-knop:disabled { opacity: .4; }
+.terug-knop { display: block; margin: 12px auto 0; color: #5b6b5b; font-weight: 600; text-decoration: underline; }
+.waarschuwing { color: #b91c1c; font-weight: 700; margin-bottom: 12px; }
