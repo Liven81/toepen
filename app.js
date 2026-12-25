@@ -5,7 +5,7 @@
 // je haalt, deler laatst en mag het totaal niet gelijk maken aan het aantal
 // kaarten, juist = 10 + voorspelling (dubbel bij alle slagen vanaf 4 kaarten).
 
-const APP_VERSIE = "2.16";
+const APP_VERSIE = "2.17";
 const OPSLAG_SLEUTEL = "toepen-spel-v1";
 const OPSLAG_UNO = "uno-bewaarde-spellen-v1";
 
@@ -1289,9 +1289,11 @@ function scoresTekst() {
     const datum = new Date().toLocaleDateString("nl-BE",
       { day: "numeric", month: "long", year: "numeric" });
     const record = staat.pietjes ? staat.pietjes.record : null;
-    return record !== null && record !== undefined
-      ? `🎲 Pietjesbak (${datum})\n🏆 Hoogste score: ${record}`
-      : `🎲 Pietjesbak (${datum})\nNog geen score genoteerd.`;
+    if (!record) return `🎲 Pietjesbak (${datum})\nNog geen score genoteerd.`;
+    const score = typeof record === "number" ? record : record.score;
+    const worpen = typeof record === "number" ? null : record.worpen;
+    const label = worpen === 1 ? " in 1 worp · STOEF 😎" : worpen ? ` in ${worpen} worpen` : "";
+    return `🎲 Pietjesbak (${datum})\n🏆 Hoogste score: ${score}${label}`;
   }
   const laagsteWint = staat.variant === "uno" || staat.variant === "youssef";
   const ranglijst = staat.spelers
@@ -1345,21 +1347,27 @@ function toonDeelModal() {
 
 // ---------- Pietjesbak: enkel hoogste score, via cijferklavier ----------
 function nieuwePietjes() {
-  return { invoer: "", record: null, geschiedenis: [] };
+  return { invoer: "", worpen: 3, record: null, geschiedenis: [] };
 }
 function renderPietjesbak() {
-  if (!staat.pietjes || typeof staat.pietjes.record === "object" && staat.pietjes.record !== null) {
+  if (!staat.pietjes || (staat.pietjes.record && staat.pietjes.record.stenen)) {
     staat.pietjes = nieuwePietjes();
   }
   const pj = staat.pietjes;
+  pj.geschiedenis = pj.geschiedenis.map((g) =>
+    typeof g === "number" ? { score: g, worpen: null } : g);
+  if (typeof pj.record === "number") pj.record = { score: pj.record, worpen: null };
+  if (!pj.worpen) pj.worpen = 3;
   const waarde = pj.invoer === "" ? null : parseInt(pj.invoer, 10);
+  const worpenLabel = (w) => w === 1 ? "1 worp · STOEF 😎" : `${w} worpen`;
 
   document.getElementById("app").innerHTML = `
     <div class="variant-titel">Pietjesbak</div>
     <div class="record-paneel">
       <div class="record-label">🏆 Hoogste score van dit spel</div>
-      ${pj.record !== null ? `
-        <div class="record-score">${pj.record}</div>
+      ${pj.record ? `
+        <div class="record-score">${pj.record.score}</div>
+        ${pj.record.worpen ? `<div class="record-worpen">${worpenLabel(pj.record.worpen)}</div>` : ""}
       ` : `<div class="record-leeg">Nog geen score genoteerd</div>`}
     </div>
     <div class="keuze-paneel">
@@ -1367,6 +1375,14 @@ function renderPietjesbak() {
         <span class="keuze-sub">tik de geworpen score in</span>
       </div>
       <div class="score-invoer ${pj.invoer === "" ? "leeg" : ""}">${pj.invoer === "" ? "–" : pj.invoer}</div>
+      <div class="worpen-rij">
+        <span class="steen-label">In hoeveel worpen?</span>
+        <span class="worpen-keuze">
+          ${[1, 2, 3].map((w) =>
+            `<button type="button" class="worpen-knop ${pj.worpen === w ? "gekozen" : ""}"
+              data-actie="p-worpen" data-worpen="${w}">${w}${w === 1 ? " · STOEF" : ""}</button>`).join("")}
+        </span>
+      </div>
       <div class="cijferklavier" role="group" aria-label="Score intikken">
         ${[1,2,3,4,5,6,7,8,9].map((c) =>
           `<button type="button" data-actie="p-cijfer" data-cijfer="${c}">${c}</button>`).join("")}
@@ -1374,7 +1390,7 @@ function renderPietjesbak() {
         <button type="button" data-actie="p-cijfer" data-cijfer="0">0</button>
         <button type="button" data-actie="p-leeg" aria-label="Leegmaken">C</button>
       </div>
-      ${waarde !== null ? `<div class="worp-voorbeeld">${waarde} wordt de nieuwe hoogste score</div>` : ""}
+      ${waarde !== null ? `<div class="worp-voorbeeld">${waarde} in ${worpenLabel(pj.worpen)} wordt de nieuwe hoogste score</div>` : ""}
       <button type="button" class="start-knop afsluit-knop" data-actie="p-noteer"
         ${waarde === null ? "disabled" : ""}>Score noteren</button>
     </div>
@@ -1382,13 +1398,16 @@ function renderPietjesbak() {
     <div class="keuze-paneel">
       <div class="keuze-titel">Verloop van de hoogste score</div>
       <div class="record-lijst">
-        ${[...pj.geschiedenis].reverse().map((score) => `
-          <div class="record-rij"><span class="record-rij-score">${score}</span></div>`).join("")}
+        ${[...pj.geschiedenis].reverse().map((g) => `
+          <div class="record-rij">
+            <span class="record-rij-score">${g.score}</span>
+            ${g.worpen ? `<span>${worpenLabel(g.worpen)}</span>` : ""}
+          </div>`).join("")}
       </div>
     </div>` : ""}
     <div class="acties">
       <button type="button" class="deel-knop" data-actie="deel-scores">📤 Deel hoogste score</button>
-      ${pj.record !== null ? '<button type="button" class="reset-knop" data-actie="p-undo">Laatste record ongedaan maken</button>' : ""}
+      ${pj.record ? '<button type="button" class="reset-knop" data-actie="p-undo">Laatste record ongedaan maken</button>' : ""}
       <button type="button" class="reset-knop" data-actie="reset">Reset spel</button>
     </div>`;
 }
@@ -1397,9 +1416,11 @@ function pietjesNoteer() {
   if (pj.invoer === "") return;
   const waarde = parseInt(pj.invoer, 10);
   // Geen controle: wat ingevoerd wordt, is beslissend (69 > 220 in pietjesbak).
-  pj.record = waarde;
-  pj.geschiedenis.push(waarde);
-  toonToast(`🏆 Hoogste score: ${waarde}`);
+  pj.record = { score: waarde, worpen: pj.worpen || 3 };
+  pj.geschiedenis.push({ ...pj.record });
+  toonToast(pj.record.worpen === 1
+    ? `🏆 Hoogste score: ${waarde} in 1 worp · STOEF 😎`
+    : `🏆 Hoogste score: ${waarde} in ${pj.record.worpen} worpen`);
   pj.invoer = "";
   bewaar(); render();
 }
@@ -1743,6 +1764,7 @@ function verwerkActie(actie, el) {
       staat.pietjes.invoer = "";
       bewaar(); render();
       break;
+    case "p-worpen": staat.pietjes.worpen = Number(el.dataset.worpen); bewaar(); render(); break;
     case "p-noteer": pietjesNoteer(); break;
     case "p-undo": {
       staat.pietjes.geschiedenis.pop();
