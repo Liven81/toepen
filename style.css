@@ -172,3 +172,31 @@ tr.actief .ronde-nummer { font-size: 40px; }
 }
 .gehaald-picker .waarde { font-size: 32px; }
 .voorspeld-totaal.neutraal { background: rgba(0,0,0,.08); }
+
+/* ---------- Kingen ---------- */
+.tabel-kingen th.kingen-label, .tabel-kingen td.kingen-label {
+  width: 168px; min-width: 168px; text-align: left; padding-left: 10px;
+}
+.kingen-naam { font-size: 18px; font-weight: 800; cursor: pointer; padding: 4px 0; }
+tr.actief .kingen-naam { font-size: 21px; color: #14532d; }
+.tabel-kingen tr.deel-grens td { border-top: 4px solid #14532d; }
+.wie-knop {
+  font-size: 26px; font-weight: 800; color: #b91c1c; background: #fff;
+  border: 2px solid #e5c4c4; border-radius: 12px; padding: 10px 22px;
+}
+.wie-knop.gekozen { background: #dc2626; border-color: #dc2626; color: #fff; }
+.zeven-knoppen { display: flex; gap: 8px; justify-content: center; }
+.zeven-knoppen button {
+  font-size: 16px; font-weight: 700; color: #14532d; background: #fff;
+  border: 2px solid #cfe0cf; border-radius: 10px; padding: 10px 12px;
+}
+.zeven-knoppen button.gekozen { background: #14532d; border-color: #14532d; color: #fff; }
+.troef-keuze { display: flex; gap: 6px; margin-top: 8px; }
+.troef-keuze button {
+  font-size: 24px; line-height: 1; width: 38px; height: 38px; border-radius: 10px;
+  background: #fff; border: 2px solid #cfd8cf; color: #1a1a1a;
+}
+.troef-keuze button.rood { color: #dc2626; }
+.troef-keuze button.gekozen { border-color: #14532d; background: #e7efe7; box-shadow: inset 0 0 0 1px #14532d; }
+.troef-gekozen { font-size: 16px; font-weight: 700; margin-top: 4px; }
+.troef-gekozen.rood { color: #dc2626; }
