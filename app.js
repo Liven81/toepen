@@ -5,7 +5,7 @@
 // je haalt, deler laatst en mag het totaal niet gelijk maken aan het aantal
 // kaarten, juist = 10 + voorspelling (dubbel bij alle slagen vanaf 4 kaarten).
 
-const APP_VERSIE = "2.7";
+const APP_VERSIE = "2.8";
 const OPSLAG_SLEUTEL = "toepen-spel-v1";
 
 // Wichels toepen: vast tot 6 kaarten. Massems toepen: tot zoveel kaarten als
@@ -43,6 +43,7 @@ function rondesVoor(variant, aantalSpelers) {
   if (variant === "kingen") return KINGEN_RONDES.map((r) => ({ ...r }));
   // Dubbel Kingen: rondes worden gekozen/toegevoegd tijdens het spel
   if (variant === "dubbel-kingen") return [];
+  if (variant === "youssef") return [];
   const max = maxKaarten(variant, aantalSpelers);
   const rondes = [];
   for (let k = 1; k <= max; k++) rondes.push({ kaarten: k, troef: true });
@@ -61,11 +62,13 @@ function variantNaam(variant) {
   if (variant === "massems") return "Massems toepen";
   if (variant === "kingen") return "Kingen";
   if (variant === "dubbel-kingen") return "Dubbel Kingen";
+  if (variant === "youssef") return "Youssef";
   return "Wichels toepen";
 }
 
 function puntenVoor(ronde, resultaat, variant) {
   if (!resultaat) return 0;
+  if (variant === "youssef") return resultaat.straf || 0;
   if (isKingen(variant)) {
     if (ronde.type === "aantal" || ronde.type === "troef") {
       return resultaat.aantal === null || resultaat.aantal === undefined
@@ -171,6 +174,29 @@ function kingenRondeKlaar(staat, rondeIndex) {
   return false;
 }
 
+// ---------- Youssef ----------
+function nieuweYoussefInvoer() {
+  return { fase: "mohammed", mohammed: null, ali: null, hand: {} };
+}
+
+// Strafpunten voor 1 ronde. hand: {spelerIndex: handpunten} voor actieve spelers.
+function youssefStraf(mohammed, ali, hand) {
+  const straf = {};
+  const mHand = hand[mohammed];
+  Object.keys(hand).forEach((sleutel) => {
+    const i = Number(sleutel);
+    if (i === mohammed) {
+      straf[i] = (ali !== null && hand[ali] < mHand) ? (mHand - hand[ali]) * 10 : 0;
+    } else if (ali !== null && i === ali) {
+      straf[i] = hand[ali] > mHand ? (hand[ali] - mHand) * 10
+        : hand[ali] === mHand ? 10 : 0;
+    } else {
+      straf[i] = Math.abs(hand[i] - mHand);
+    }
+  });
+  return straf;
+}
+
 function totaalGehaald(staat, rondeIndex) {
   return staat.spelers.reduce((som, s) => {
     const g = s.resultaten[rondeIndex].gehaald;
@@ -206,9 +232,10 @@ function laad() {
     const geladen = JSON.parse(ruw);
     if (geladen && Array.isArray(geladen.namen) && Array.isArray(geladen.spelers)) {
       staat = Object.assign(standaardStaat(), geladen);
-      if (!["massems", "kingen", "dubbel-kingen"].includes(staat.variant)) staat.variant = "wichels";
+      if (!["massems", "kingen", "dubbel-kingen", "youssef"].includes(staat.variant)) staat.variant = "wichels";
       // Dubbel Kingen start bewust met een lege rondelijst (keuze per ronde)
-      if (!Array.isArray(staat.rondes) || (!staat.rondes.length && staat.variant !== "dubbel-kingen")) {
+      if (!Array.isArray(staat.rondes) ||
+          (!staat.rondes.length && staat.variant !== "dubbel-kingen" && staat.variant !== "youssef")) {
         staat.rondes = rondesVoor(staat.variant, staat.aantalSpelers);
       }
       if (!Array.isArray(staat.troefKleuren)) staat.troefKleuren = [];
@@ -255,6 +282,8 @@ function renderSetup() {
       ? `Altijd 4 spelers · 6 straf rondes, daarna 4 troefrondes`
       : staat.variant === "dubbel-kingen"
         ? `Altijd 4 spelers · elke strafronde 2× naar keuze van de deler, daarna 8 troefrondes`
+        : staat.variant === "youssef"
+          ? `2 tot 10 spelers · Mohammed roept met max 5 op hand, Ali mag tegenroepen · afvallen bij 50 strafpunten`
       : `Rondes tot 6 kaarten (6z), fout voorspeld = 0 punten`;
   document.getElementById("app").innerHTML = `
     <div class="setup">
@@ -267,22 +296,25 @@ function renderSetup() {
           class="${staat.variant === "kingen" ? "gekozen" : ""}">Kingen</button>
         <button type="button" data-actie="variant" data-variant="dubbel-kingen"
           class="${staat.variant === "dubbel-kingen" ? "gekozen" : ""}">Dubbel Kingen</button>
+        <button type="button" data-actie="variant" data-variant="youssef"
+          class="${staat.variant === "youssef" ? "gekozen" : ""}">Youssef</button>
       </div>
       <div class="variant-info">${rondesInfo}</div>
       ${isKingen(staat.variant) ? "" : `
       <div class="stepper-row">
         <span>Aantal spelers</span>
         <span class="stepper">
-          <button type="button" data-actie="minder-spelers" ${staat.aantalSpelers <= 3 ? "disabled" : ""} aria-label="Minder spelers">−</button>
+          <button type="button" data-actie="minder-spelers" ${staat.aantalSpelers <= (staat.variant === "youssef" ? 2 : 3) ? "disabled" : ""} aria-label="Minder spelers">−</button>
           <span class="aantal">${staat.aantalSpelers}</span>
-          <button type="button" data-actie="meer-spelers" ${staat.aantalSpelers >= 8 ? "disabled" : ""} aria-label="Meer spelers">+</button>
+          <button type="button" data-actie="meer-spelers" ${staat.aantalSpelers >= (staat.variant === "youssef" ? 10 : 8) ? "disabled" : ""} aria-label="Meer spelers">+</button>
         </span>
       </div>`}
       ${velden.join("")}
+      ${staat.variant === "youssef" ? "" : `
       <label class="dealer-rij">
         <span>Wie deelt eerst?</span>
         <select id="start-deler">${opties.join("")}</select>
-      </label>
+      </label>`}
       <button type="button" class="start-knop" data-actie="start">Start spel</button>
     </div>`;
 
@@ -295,7 +327,8 @@ function renderSetup() {
       if (optie) optie.textContent = spelerNaam(Number(veld.dataset.naam));
     });
   });
-  document.getElementById("start-deler").addEventListener("change", (e) => {
+  const delerVeld = document.getElementById("start-deler");
+  if (delerVeld) delerVeld.addEventListener("change", (e) => {
     staat.startDeler = Number(e.target.value);
     bewaar();
   });
@@ -309,7 +342,9 @@ function startSpel() {
     staat.spelers.push({ naam: spelerNaam(i), resultaten: nieuweResultaten(staat.rondes) });
   }
   if (staat.startDeler >= staat.aantalSpelers) staat.startDeler = 0;
-  staat.actieveRonde = staat.variant === "dubbel-kingen" ? null : 0;
+  staat.actieveRonde = (staat.variant === "dubbel-kingen" || staat.variant === "youssef") ? null : 0;
+  staat.youssef = nieuweYoussefInvoer();
+  staat.winnaar = null;
   staat.scherm = "spel";
   bewaar();
   render();
@@ -318,6 +353,7 @@ function startSpel() {
 // ---------- Scoretabel ----------
 function renderSpel() {
   if (isKingen(staat.variant)) { renderKingen(); return; }
+  if (staat.variant === "youssef") { renderYoussef(); return; }
   const totalen = staat.spelers.map((speler) => totaalPunten(speler, staat));
   const hoogste = Math.max(...totalen, 0);
   const delerActief = staat.actieveRonde === null ? -1 : delerIndex(staat, staat.actieveRonde);
@@ -678,6 +714,167 @@ function kiesTroefKleur(kleur) {
   render();
 }
 
+
+// ---------- Youssef-scherm ----------
+function youssefTotalen() {
+  return staat.spelers.map((sp) => totaalPunten(sp, staat));
+}
+function youssefActief(totalen) {
+  return staat.spelers.map((_, i) => i).filter((i) => totalen[i] < 50);
+}
+
+function renderYoussef() {
+  if (!staat.youssef) staat.youssef = nieuweYoussefInvoer();
+  const invoer = staat.youssef;
+  const totalen = youssefTotalen();
+  const actief = youssefActief(totalen);
+  const laagsteActief = actief.length ? Math.min(...actief.map((i) => totalen[i])) : null;
+
+  const kop = staat.spelers.map((speler, i) => {
+    const afgevallen = totalen[i] >= 50;
+    return `
+    <th class="speler">
+      <div class="naam-kaart ${afgevallen ? "afgevallen" : ""}">
+        ${afgevallen ? '<span class="deler-label afgevallen-label">Afgevallen</span>' : ""}
+        ${esc(speler.naam)}
+      </div>
+      <div class="totaal ${!afgevallen && totalen[i] === laagsteActief ? "leider" : ""}">${totalen[i]}</div>
+    </th>`;
+  }).join("");
+
+  const rijen = staat.rondes.map((ronde, r) => {
+    const cellen = staat.spelers.map((speler, i) => {
+      const res = speler.resultaten[r];
+      if (!res || res.hand === null || res.hand === undefined) return `<td class="cel"></td>`;
+      const rol = i === ronde.mohammed ? "Mohammed" : i === ronde.ali ? "Ali" : "";
+      return `<td class="cel"><span class="resultaat ${res.straf > 0 ? "fout" : "juist"}">
+        ${rol ? `<span class="rol-label">${rol}</span>` : ""}${res.hand} op hand
+        <span class="punten">+${res.straf} straf</span>
+      </span></td>`;
+    }).join("");
+    return `<tr>
+      <td class="ronde-cel kingen-label">
+        <div class="kingen-naam">Ronde ${r + 1}</div>
+        <div class="ronde-sub">M: ${esc(staat.spelers[ronde.mohammed].naam)}${ronde.ali !== null ? ` · A: ${esc(staat.spelers[ronde.ali].naam)}` : ""}</div>
+      </td>
+      ${cellen}
+    </tr>`;
+  }).join("");
+
+  let paneel = "";
+  if (invoer.fase === "mohammed") {
+    paneel = `
+    <div class="keuze-paneel">
+      <div class="keuze-titel">Wie riep Mohammed?</div>
+      <div class="keuze-knoppen">
+        ${actief.map((i) => `<button type="button" data-actie="y-mohammed" data-speler="${i}">${esc(staat.spelers[i].naam)}</button>`).join("")}
+      </div>
+    </div>`;
+  } else if (invoer.fase === "ali") {
+    paneel = `
+    <div class="keuze-paneel">
+      <div class="keuze-titel">${esc(staat.spelers[invoer.mohammed].naam)} riep Mohammed. Riep er iemand Ali?</div>
+      <div class="keuze-knoppen">
+        ${actief.filter((i) => i !== invoer.mohammed).map((i) =>
+          `<button type="button" data-actie="y-ali" data-speler="${i}">${esc(staat.spelers[i].naam)}</button>`).join("")}
+        <button type="button" data-actie="y-geen-ali">Geen Ali</button>
+      </div>
+      <button type="button" class="terug-knop" data-actie="y-opnieuw">Opnieuw kiezen</button>
+    </div>`;
+  } else {
+    const mHand = invoer.hand[invoer.mohammed];
+    const mohammedTeVeel = mHand !== undefined && mHand !== null && mHand > 5;
+    const iedereen = actief.every((i) => invoer.hand[i] !== undefined && invoer.hand[i] !== null);
+    paneel = `
+    <div class="keuze-paneel">
+      <div class="keuze-titel">Handpunten ingeven
+        <span class="keuze-sub">Mohammed: ${esc(staat.spelers[invoer.mohammed].naam)}${invoer.ali !== null ? ` · Ali: ${esc(staat.spelers[invoer.ali].naam)}` : " · geen Ali"}</span>
+      </div>
+      <div class="hand-rijen">
+        ${actief.map((i) => {
+          const waarde = invoer.hand[i];
+          const rol = i === invoer.mohammed ? "Mohammed" : i === invoer.ali ? "Ali" : "";
+          return `<div class="hand-rij">
+            <span class="hand-naam">${esc(staat.spelers[i].naam)}${rol ? ` <span class="rol-label">${rol}</span>` : ""}</span>
+            <span class="picker">
+              <button type="button" class="min" data-actie="y-hand-min" data-speler="${i}" aria-label="Minder">⊖</button>
+              <span class="waarde ${waarde === undefined || waarde === null ? "leeg" : ""}">${waarde === undefined || waarde === null ? "–" : waarde}</span>
+              <button type="button" class="plus" data-actie="y-hand-plus" data-speler="${i}" aria-label="Meer">⊕</button>
+            </span>
+          </div>`;
+        }).join("")}
+      </div>
+      ${mohammedTeVeel ? `<div class="waarschuwing">Mohammed mag maximum 5 op hand hebben, nu staat er ${mHand}.</div>` : ""}
+      <button type="button" class="start-knop afsluit-knop" data-actie="y-afsluiten"
+        ${!iedereen || mohammedTeVeel ? "disabled" : ""}>Ronde afsluiten</button>
+      <button type="button" class="terug-knop" data-actie="y-opnieuw">Opnieuw kiezen</button>
+    </div>`;
+  }
+
+  document.getElementById("app").innerHTML = `
+    <div class="variant-titel">Youssef</div>
+    ${paneel}
+    <div class="tabel-wrap">
+      <table class="tabel-kingen">
+        <thead><tr><th class="ronde-kop kingen-label"></th>${kop}</tr></thead>
+        <tbody>${rijen}</tbody>
+      </table>
+    </div>
+    <div class="acties">
+      ${staat.rondes.length ? '<button type="button" class="reset-knop" data-actie="y-undo">Laatste ronde ongedaan maken</button>' : ""}
+      <button type="button" class="reset-knop" data-actie="reset">Reset spel</button>
+    </div>`;
+}
+
+function youssefHandWijzig(spelerIndex, richting) {
+  const invoer = staat.youssef;
+  const huidig = invoer.hand[spelerIndex];
+  let nieuw = huidig === undefined || huidig === null
+    ? (richting > 0 ? 0 : -1)
+    : huidig + richting;
+  if (nieuw < -3 || nieuw > 99) return;
+  invoer.hand[spelerIndex] = nieuw;
+  bewaar();
+  render();
+}
+
+function youssefSluitRondeAf() {
+  const invoer = staat.youssef;
+  const totalenVoor = youssefTotalen();
+  const actiefVoor = youssefActief(totalenVoor);
+  if (!actiefVoor.every((i) => invoer.hand[i] !== undefined && invoer.hand[i] !== null)) return;
+  if (invoer.hand[invoer.mohammed] > 5) return;
+  const straf = youssefStraf(invoer.mohammed, invoer.ali, invoer.hand);
+  staat.rondes.push({ type: "youssef", mohammed: invoer.mohammed, ali: invoer.ali });
+  staat.spelers.forEach((sp, i) => {
+    sp.resultaten.push(actiefVoor.includes(i)
+      ? { hand: invoer.hand[i], straf: straf[i] }
+      : { hand: null, straf: 0 });
+  });
+  staat.youssef = nieuweYoussefInvoer();
+  const totalen = youssefTotalen();
+  const actiefNa = youssefActief(totalen);
+  if (actiefNa.length <= 1) {
+    staat.winnaar = actiefNa.length === 1
+      ? actiefNa[0]
+      : actiefVoor.reduce((beste, i) => (totalen[i] < totalen[beste] ? i : beste), actiefVoor[0]);
+    staat.scherm = "einde";
+  }
+  bewaar();
+  render();
+}
+
+function youssefUndo() {
+  if (!staat.rondes.length) return;
+  staat.rondes.pop();
+  staat.spelers.forEach((sp) => sp.resultaten.pop());
+  staat.youssef = nieuweYoussefInvoer();
+  staat.winnaar = null;
+  staat.scherm = "spel";
+  bewaar();
+  render();
+}
+
 function wijzigVoorspelling(spelerIndex, richting) {
   const r = staat.actieveRonde;
   if (r === null) return;
@@ -774,6 +971,7 @@ function controleerMassemsRonde(r) {
 
 // ---------- Einde ----------
 function renderEinde() {
+  if (staat.variant === "youssef") { renderEindeYoussef(); return; }
   const ranglijst = staat.spelers
     .map((s) => ({ naam: s.naam, punten: totaalPunten(s, staat) }))
     .sort((a, b) => b.punten - a.punten);
@@ -793,6 +991,32 @@ function renderEinde() {
       <div class="knoppen">
         <button type="button" class="start-knop" data-actie="opnieuw-zelfde">Nog een spel, zelfde spelers</button>
         <button type="button" class="tweede-knop" data-actie="naar-tabel">Bekijk de scoretabel</button>
+        <button type="button" class="tweede-knop" data-actie="nieuw-spel">Nieuw spel met andere spelers</button>
+      </div>
+    </div>`;
+}
+
+function renderEindeYoussef() {
+  const totalen = youssefTotalen();
+  const winnaarIndex = staat.winnaar !== null && staat.winnaar !== undefined
+    ? staat.winnaar
+    : totalen.indexOf(Math.min(...totalen));
+  const ranglijst = staat.spelers
+    .map((s, i) => ({ naam: s.naam, punten: totalen[i], index: i }))
+    .sort((a, b) => (a.index === winnaarIndex ? -1 : b.index === winnaarIndex ? 1 : a.punten - b.punten));
+  document.getElementById("app").innerHTML = `
+    <div class="einde">
+      <div class="variant-titel">Youssef</div>
+      <div class="trofee">🏆</div>
+      <h2>${esc(staat.spelers[winnaarIndex].naam)} wint!</h2>
+      <div class="ranglijst">
+        ${ranglijst.map((s, i) => `
+          <div class="rij"><span>${i + 1}. ${esc(s.naam)}${s.punten >= 50 && s.index !== winnaarIndex ? " (afgevallen)" : ""}</span><span class="punten">${s.punten} strafpunten</span></div>
+        `).join("")}
+      </div>
+      <div class="knoppen">
+        <button type="button" class="start-knop" data-actie="opnieuw-zelfde">Nog een spel, zelfde spelers</button>
+        <button type="button" class="tweede-knop" data-actie="y-undo">Laatste ronde ongedaan maken</button>
         <button type="button" class="tweede-knop" data-actie="nieuw-spel">Nieuw spel met andere spelers</button>
       </div>
     </div>`;
@@ -847,21 +1071,27 @@ function render() {
 function verwerkActie(actie, el) {
   switch (actie) {
     case "meer-spelers":
-      if (staat.aantalSpelers < 8) {
+      if (staat.aantalSpelers < (staat.variant === "youssef" ? 10 : 8)) {
         staat.aantalSpelers++;
         while (staat.namen.length < staat.aantalSpelers) staat.namen.push("");
         bewaar(); render();
       }
       break;
     case "minder-spelers":
-      if (staat.aantalSpelers > 3) {
+      if (staat.aantalSpelers > (staat.variant === "youssef" ? 2 : 3)) {
         staat.aantalSpelers--;
         if (staat.startDeler >= staat.aantalSpelers) staat.startDeler = 0;
         bewaar(); render();
       }
       break;
     case "variant":
-      staat.variant = ["massems", "kingen", "dubbel-kingen"].includes(el.dataset.variant) ? el.dataset.variant : "wichels";
+      staat.variant = ["massems", "kingen", "dubbel-kingen", "youssef"].includes(el.dataset.variant) ? el.dataset.variant : "wichels";
+      if (staat.variant === "youssef") {
+        staat.aantalSpelers = Math.min(10, Math.max(2, staat.aantalSpelers));
+        while (staat.namen.length < staat.aantalSpelers) staat.namen.push("");
+      } else if (staat.aantalSpelers > 8) {
+        staat.aantalSpelers = 8;
+      }
       if (isKingen(staat.variant)) {
         staat.aantalSpelers = 4;
         while (staat.namen.length < 4) staat.namen.push("");
@@ -879,6 +1109,29 @@ function verwerkActie(actie, el) {
     case "laatste": kiesWie(Number(el.dataset.speler), "laatste"); break;
     case "troef-kleur": kiesTroefKleur(el.dataset.kleur); break;
     case "strafronde": kiesStrafronde(el.dataset.ronde); break;
+    case "y-mohammed":
+      staat.youssef.mohammed = Number(el.dataset.speler);
+      staat.youssef.fase = "ali";
+      bewaar(); render();
+      break;
+    case "y-ali":
+      staat.youssef.ali = Number(el.dataset.speler);
+      staat.youssef.fase = "hand";
+      bewaar(); render();
+      break;
+    case "y-geen-ali":
+      staat.youssef.ali = null;
+      staat.youssef.fase = "hand";
+      bewaar(); render();
+      break;
+    case "y-opnieuw":
+      staat.youssef = nieuweYoussefInvoer();
+      bewaar(); render();
+      break;
+    case "y-hand-plus": youssefHandWijzig(Number(el.dataset.speler), 1); break;
+    case "y-hand-min": youssefHandWijzig(Number(el.dataset.speler), -1); break;
+    case "y-afsluiten": youssefSluitRondeAf(); break;
+    case "y-undo": youssefUndo(); break;
     case "gehaald-plus": wijzigGehaald(Number(el.dataset.speler), 1); break;
     case "gehaald-min": wijzigGehaald(Number(el.dataset.speler), -1); break;
     case "juist": markeer(Number(el.dataset.speler), true); break;
@@ -895,7 +1148,13 @@ function verwerkActie(actie, el) {
       bewaar(); render();
       break;
     case "opnieuw-zelfde":
-      if (staat.variant === "dubbel-kingen") {
+      if (staat.variant === "youssef") {
+        staat.rondes = [];
+        staat.spelers.forEach((s) => { s.resultaten = []; });
+        staat.youssef = nieuweYoussefInvoer();
+        staat.winnaar = null;
+        staat.actieveRonde = null;
+      } else if (staat.variant === "dubbel-kingen") {
         staat.rondes = [];
         staat.troefKleuren = [];
         staat.spelers.forEach((s) => { s.resultaten = []; });
@@ -966,6 +1225,6 @@ if (typeof module !== "undefined" && module.exports) {
     RONDES, rondesVoor, maxKaarten, rondeTitel, variantNaam, puntenVoor,
     totaalPunten, delerIndex, totaalVoorspeld, totaalGehaald,
     verbodenVoorDeler, volgendeVoorspeller, nieuweResultaten,
-    KINGEN_RONDES, STRAF_RONDES, totaalAantal, kingenRondeKlaar,
+    KINGEN_RONDES, STRAF_RONDES, totaalAantal, kingenRondeKlaar, youssefStraf,
   };
 }
