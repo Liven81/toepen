@@ -1,7 +1,7 @@
 # Toepen
 
-Scorebord-PWA voor het kaartspel Toepen, in twee varianten. Bij de start
-kies je welke je speelt.
+Scorebord-PWA voor Toepen (twee varianten) en Kingen. Bij de start
+kies je welk spel je speelt.
 
 ## Wichels toepen
 
@@ -20,8 +20,17 @@ kies je welke je speelt.
   -(10 + verschil tussen gehaalde en gevraagde slagen)
 - Alle slagen vragen vanaf 4 kaarten: dubbele punten bij winst én verlies
 
-In beide varianten voorspelt de deler laatst en mag hij het totaal niet
+In beide toepenvarianten voorspelt de deler laatst en mag hij het totaal niet
 gelijk maken aan het aantal kaarten.
+
+## Kingen
+
+- Exact 4 spelers, deler schuift elke ronde op
+- Deel 1 strafpunten: minst slagen -1/slag, minst harten -1/stuk,
+  geen harten heer -5, geen dames -2/stuk, geen venten -1 per zot/heer,
+  7de slag -2 en laatste slag -3 (totaal -52)
+- Deel 2: 4 troefrondes, iedereen deelt 1 keer verder in dezelfde volgorde,
+  kiest de troefkleur en krijgt +1 per behaalde slag (totaal +52)
 
 Webversie van de Swift Playgrounds-app `Toepen_OK.swiftpm`, met lokale opslag
 zodat een lopend spel bewaard blijft. Live via GitHub Pages:
