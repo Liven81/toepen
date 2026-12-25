@@ -5,7 +5,7 @@
 // je haalt, deler laatst en mag het totaal niet gelijk maken aan het aantal
 // kaarten, juist = 10 + voorspelling (dubbel bij alle slagen vanaf 4 kaarten).
 
-const APP_VERSIE = "2.13";
+const APP_VERSIE = "2.14";
 const OPSLAG_SLEUTEL = "toepen-spel-v1";
 const OPSLAG_UNO = "uno-bewaarde-spellen-v1";
 
@@ -44,7 +44,7 @@ function rondesVoor(variant, aantalSpelers) {
   if (variant === "kingen") return KINGEN_RONDES.map((r) => ({ ...r }));
   // Dubbel Kingen: rondes worden gekozen/toegevoegd tijdens het spel
   if (variant === "dubbel-kingen") return [];
-  if (variant === "youssef" || variant === "uno") return [];
+  if (["youssef", "uno", "pietjesbak"].includes(variant)) return [];
   const max = maxKaarten(variant, aantalSpelers);
   const rondes = [];
   for (let k = 1; k <= max; k++) rondes.push({ kaarten: k, troef: true });
@@ -65,12 +65,14 @@ function variantNaam(variant) {
   if (variant === "dubbel-kingen") return "Dubbel Kingen";
   if (variant === "youssef") return "Youssef";
   if (variant === "uno") return "Uno";
+  if (variant === "pietjesbak") return "Pietjesbak";
   return "Wichels toepen";
 }
 
 function puntenVoor(ronde, resultaat, variant) {
   if (!resultaat) return 0;
   if (variant === "youssef" || variant === "uno") return resultaat.straf || 0;
+  if (variant === "pietjesbak") return 0;
   if (isKingen(variant)) {
     if (ronde.type === "aantal" || ronde.type === "troef") {
       return resultaat.aantal === null || resultaat.aantal === undefined
@@ -251,10 +253,10 @@ function laad() {
     const geladen = JSON.parse(ruw);
     if (geladen && Array.isArray(geladen.namen) && Array.isArray(geladen.spelers)) {
       staat = Object.assign(standaardStaat(), geladen);
-      if (!["massems", "kingen", "dubbel-kingen", "youssef", "uno"].includes(staat.variant)) staat.variant = "wichels";
+      if (!["massems", "kingen", "dubbel-kingen", "youssef", "uno", "pietjesbak"].includes(staat.variant)) staat.variant = "wichels";
       // Dubbel Kingen start bewust met een lege rondelijst (keuze per ronde)
       if (!Array.isArray(staat.rondes) ||
-          (!staat.rondes.length && !["dubbel-kingen", "youssef", "uno"].includes(staat.variant))) {
+          (!staat.rondes.length && !["dubbel-kingen", "youssef", "uno", "pietjesbak"].includes(staat.variant))) {
         staat.rondes = rondesVoor(staat.variant, staat.aantalSpelers);
       }
       if (!Array.isArray(staat.troefKleuren)) staat.troefKleuren = [];
@@ -305,6 +307,8 @@ function renderSetup() {
           ? `2 tot 10 spelers · Mohammed roept met max 5 op hand, Ali mag tegenroepen · afvallen bij 50 strafpunten`
           : staat.variant === "uno"
             ? `2 tot 10 spelers · iedereen telt zijn eigen kaarten als strafpunten · laagste totaal wint · spellen bewaren kan`
+            : staat.variant === "pietjesbak"
+              ? `2 tot 10 spelers · alleen de hoogste worp van het spel wordt bijgehouden · streepjes op de bak zelf`
       : `Rondes tot 6 kaarten (6z), fout voorspeld = 0 punten`;
   document.getElementById("app").innerHTML = `
     <div class="setup">
@@ -346,20 +350,26 @@ function renderSetup() {
           <span class="spel-naam">Uno</span>
           <span class="spel-sub">2–10 spelers · strafpunten · laagste wint</span>
         </button>
+        <button type="button" data-actie="variant" data-variant="pietjesbak"
+          class="spel-kaart breed ${staat.variant === "pietjesbak" ? "gekozen" : ""}">
+          <span class="spel-symbool">🎲</span>
+          <span class="spel-naam">Pietjesbak</span>
+          <span class="spel-sub">2–10 spelers · hoogste worp van het spel</span>
+        </button>
       </div>
       <div class="variant-info">${rondesInfo}</div>
       ${isKingen(staat.variant) ? "" : `
       <div class="stepper-row">
         <span>Aantal spelers</span>
         <span class="stepper">
-          <button type="button" data-actie="minder-spelers" ${staat.aantalSpelers <= (["youssef", "uno"].includes(staat.variant) ? 2 : 3) ? "disabled" : ""} aria-label="Minder spelers">−</button>
+          <button type="button" data-actie="minder-spelers" ${staat.aantalSpelers <= (["youssef", "uno", "pietjesbak"].includes(staat.variant) ? 2 : 3) ? "disabled" : ""} aria-label="Minder spelers">−</button>
           <span class="aantal">${staat.aantalSpelers}</span>
-          <button type="button" data-actie="meer-spelers" ${staat.aantalSpelers >= (["youssef", "uno"].includes(staat.variant) ? 10 : 8) ? "disabled" : ""} aria-label="Meer spelers">+</button>
+          <button type="button" data-actie="meer-spelers" ${staat.aantalSpelers >= (["youssef", "uno", "pietjesbak"].includes(staat.variant) ? 10 : 8) ? "disabled" : ""} aria-label="Meer spelers">+</button>
         </span>
       </div>`}
       <div class="setup-label">Spelers</div>
       <div class="namen-grid ${staat.aantalSpelers > 4 ? "twee-kolommen" : ""}">${velden.join("")}</div>
-      ${staat.variant === "youssef" ? "" : `
+      ${["youssef", "pietjesbak"].includes(staat.variant) ? "" : `
       <label class="dealer-rij">
         <span>Wie deelt eerst?</span>
         <select id="start-deler">${opties.join("")}</select>
@@ -412,9 +422,10 @@ function startSpel() {
     staat.spelers.push({ naam: spelerNaam(i), resultaten: nieuweResultaten(staat.rondes) });
   }
   if (staat.startDeler >= staat.aantalSpelers) staat.startDeler = 0;
-  staat.actieveRonde = ["dubbel-kingen", "youssef", "uno"].includes(staat.variant) ? null : 0;
+  staat.actieveRonde = ["dubbel-kingen", "youssef", "uno", "pietjesbak"].includes(staat.variant) ? null : 0;
   staat.youssef = nieuweYoussefInvoer();
   staat.uno = nieuweUnoInvoer();
+  staat.pietjes = nieuwePietjes();
   staat.bewaardId = null;
   staat.bewaardNaam = null;
   staat.winnaar = null;
@@ -428,6 +439,7 @@ function renderSpel() {
   if (isKingen(staat.variant)) { renderKingen(); return; }
   if (staat.variant === "youssef") { renderYoussef(); return; }
   if (staat.variant === "uno") { renderUno(); return; }
+  if (staat.variant === "pietjesbak") { renderPietjesbak(); return; }
   const totalen = staat.spelers.map((speler) => totaalPunten(speler, staat));
   const hoogste = Math.max(...totalen, 0);
   const delerActief = staat.actieveRonde === null ? -1 : delerIndex(staat, staat.actieveRonde);
@@ -1272,6 +1284,14 @@ function toonVerwijderUnoModal(id) {
 
 // ---------- Scores delen (WhatsApp / e-mail / kopiëren) ----------
 function scoresTekst() {
+  if (staat.variant === "pietjesbak") {
+    const datum = new Date().toLocaleDateString("nl-BE",
+      { day: "numeric", month: "long", year: "numeric" });
+    const record = staat.pietjes && staat.pietjes.record;
+    return record
+      ? `🎲 Pietjesbak (${datum})\n🏆 Hoogste worp: ${staat.spelers[record.speler].naam} — ${stenenTekst(record.stenen)} (${record.naam})`
+      : `🎲 Pietjesbak (${datum})\nNog geen worp genoteerd.`;
+  }
   const laagsteWint = staat.variant === "uno" || staat.variant === "youssef";
   const ranglijst = staat.spelers
     .map((sp) => ({ naam: sp.naam, punten: totaalPunten(sp, staat) }))
@@ -1320,6 +1340,103 @@ function toonDeelModal() {
     }
   });
   document.body.appendChild(achtergrond);
+}
+
+// ---------- Pietjesbak: enkel hoogste worp per game ----------
+const DOBBEL = ["", "⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
+function nieuwePietjes() {
+  return { speler: 0, stenen: [null, null, null], record: null, geschiedenis: [] };
+}
+function worpInfo(stenen) {
+  const g = [...stenen].sort((a, b) => b - a);
+  const [a, b, c] = g;
+  if (a === 1 && b === 1 && c === 1)
+    return { waarde: 600, naam: "Pietjesbak! 🎉" };
+  if (a === b && b === c)
+    return { waarde: 500 + a, naam: `Zand van ${a}` };
+  if (a === b + 1 && b === c + 1)
+    return { waarde: 400 + a, naam: `Straat ${c}-${b}-${a}` };
+  if (a === b || b === c) {
+    const paar = a === b ? a : b;
+    const bij = a === b ? c : a;
+    return { waarde: 300 + paar * 10 + bij, naam: `Paar ${paar} met ${bij}` };
+  }
+  return { waarde: a * 30 + b * 5 + c, naam: `${a}-${b}-${c}` };
+}
+function stenenTekst(stenen) {
+  return [...stenen].sort((a, b) => b - a).map((w) => DOBBEL[w]).join(" ");
+}
+function renderPietjesbak() {
+  if (!staat.pietjes) staat.pietjes = nieuwePietjes();
+  const pj = staat.pietjes;
+  if (pj.speler >= staat.spelers.length) pj.speler = 0;
+  const volledig = pj.stenen.every((w) => w !== null);
+  const info = volledig ? worpInfo(pj.stenen) : null;
+  const verslaat = volledig && (!pj.record || info.waarde > pj.record.waarde);
+
+  document.getElementById("app").innerHTML = `
+    <div class="variant-titel">Pietjesbak</div>
+    <div class="record-paneel">
+      <div class="record-label">🏆 Hoogste worp van dit spel</div>
+      ${pj.record ? `
+        <div class="record-stenen">${stenenTekst(pj.record.stenen)}</div>
+        <div class="record-naam">${esc(staat.spelers[pj.record.speler].naam)} · ${esc(pj.record.naam)}</div>
+      ` : `<div class="record-leeg">Nog geen worp genoteerd</div>`}
+    </div>
+    <div class="keuze-paneel">
+      <div class="keuze-titel">Worp noteren
+        <span class="keuze-sub">wie wierp, en tik de 3 dobbelstenen aan</span>
+      </div>
+      <div class="keuze-knoppen">
+        ${staat.spelers.map((speler, i) =>
+          `<button type="button" class="${i === pj.speler ? "gekozen" : ""}"
+            data-actie="p-speler" data-speler="${i}">${esc(speler.naam)}</button>`).join("")}
+      </div>
+      ${[0, 1, 2].map((steen) => `
+      <div class="steen-rij">
+        <span class="steen-label">Steen ${steen + 1}</span>
+        <span class="steen-keuze">
+          ${[1, 2, 3, 4, 5, 6].map((w) =>
+            `<button type="button" class="steen-knop ${pj.stenen[steen] === w ? "gekozen" : ""}"
+              data-actie="p-steen" data-steen="${steen}" data-waarde="${w}"
+              aria-label="Dobbelsteen ${w}">${DOBBEL[w]}</button>`).join("")}
+        </span>
+      </div>`).join("")}
+      ${volledig ? `<div class="worp-voorbeeld">${stenenTekst(pj.stenen)} · ${esc(info.naam)}
+        ${verslaat ? "· <strong>nieuw record!</strong>" : "· haalt het record niet"}</div>` : ""}
+      <button type="button" class="start-knop afsluit-knop" data-actie="p-noteer"
+        ${!volledig ? "disabled" : ""}>Worp noteren</button>
+    </div>
+    ${pj.geschiedenis.length ? `
+    <div class="keuze-paneel">
+      <div class="keuze-titel">Recordverloop</div>
+      <div class="record-lijst">
+        ${[...pj.geschiedenis].reverse().map((r) => `
+          <div class="record-rij">
+            <span>${stenenTekst(r.stenen)}</span>
+            <span>${esc(staat.spelers[r.speler].naam)} · ${esc(r.naam)}</span>
+          </div>`).join("")}
+      </div>
+    </div>` : ""}
+    <div class="acties">
+      <button type="button" class="deel-knop" data-actie="deel-scores">📤 Deel hoogste worp</button>
+      ${pj.record ? '<button type="button" class="reset-knop" data-actie="p-undo">Laatste record ongedaan maken</button>' : ""}
+      <button type="button" class="reset-knop" data-actie="reset">Reset spel</button>
+    </div>`;
+}
+function pietjesNoteer() {
+  const pj = staat.pietjes;
+  if (!pj.stenen.every((w) => w !== null)) return;
+  const info = worpInfo(pj.stenen);
+  if (!pj.record || info.waarde > pj.record.waarde) {
+    pj.record = { speler: pj.speler, stenen: [...pj.stenen], waarde: info.waarde, naam: info.naam };
+    pj.geschiedenis.push({ ...pj.record, stenen: [...pj.stenen] });
+    toonToast(`🏆 Nieuw record: ${staat.spelers[pj.speler].naam} met ${info.naam}!`);
+  } else {
+    toonToast(`${info.naam} haalt het record niet.`);
+  }
+  pj.stenen = [null, null, null];
+  bewaar(); render();
 }
 
 function wijzigVoorspelling(spelerIndex, richting) {
@@ -1549,22 +1666,22 @@ function render() {
 function verwerkActie(actie, el) {
   switch (actie) {
     case "meer-spelers":
-      if (staat.aantalSpelers < (["youssef", "uno"].includes(staat.variant) ? 10 : 8)) {
+      if (staat.aantalSpelers < (["youssef", "uno", "pietjesbak"].includes(staat.variant) ? 10 : 8)) {
         staat.aantalSpelers++;
         while (staat.namen.length < staat.aantalSpelers) staat.namen.push("");
         bewaar(); render();
       }
       break;
     case "minder-spelers":
-      if (staat.aantalSpelers > (["youssef", "uno"].includes(staat.variant) ? 2 : 3)) {
+      if (staat.aantalSpelers > (["youssef", "uno", "pietjesbak"].includes(staat.variant) ? 2 : 3)) {
         staat.aantalSpelers--;
         if (staat.startDeler >= staat.aantalSpelers) staat.startDeler = 0;
         bewaar(); render();
       }
       break;
     case "variant":
-      staat.variant = ["massems", "kingen", "dubbel-kingen", "youssef", "uno"].includes(el.dataset.variant) ? el.dataset.variant : "wichels";
-      if (staat.variant === "youssef" || staat.variant === "uno") {
+      staat.variant = ["massems", "kingen", "dubbel-kingen", "youssef", "uno", "pietjesbak"].includes(el.dataset.variant) ? el.dataset.variant : "wichels";
+      if (["youssef", "uno", "pietjesbak"].includes(staat.variant)) {
         staat.aantalSpelers = Math.min(10, Math.max(2, staat.aantalSpelers));
         while (staat.namen.length < staat.aantalSpelers) staat.namen.push("");
       } else if (staat.aantalSpelers > 8) {
@@ -1649,6 +1766,19 @@ function verwerkActie(actie, el) {
     case "hervat-uno": hervatUno(el.dataset.id); break;
     case "verwijder-uno": toonVerwijderUnoModal(el.dataset.id); break;
     case "deel-scores": toonDeelModal(); break;
+    case "p-speler": staat.pietjes.speler = Number(el.dataset.speler); bewaar(); render(); break;
+    case "p-steen":
+      staat.pietjes.stenen[Number(el.dataset.steen)] = Number(el.dataset.waarde);
+      bewaar(); render();
+      break;
+    case "p-noteer": pietjesNoteer(); break;
+    case "p-undo": {
+      staat.pietjes.geschiedenis.pop();
+      const laatste = staat.pietjes.geschiedenis[staat.pietjes.geschiedenis.length - 1];
+      staat.pietjes.record = laatste ? { ...laatste, stenen: [...laatste.stenen] } : null;
+      bewaar(); render();
+      break;
+    }
     case "gehaald-plus": wijzigGehaald(Number(el.dataset.speler), 1); break;
     case "gehaald-min": wijzigGehaald(Number(el.dataset.speler), -1); break;
     case "juist": markeer(Number(el.dataset.speler), true); break;
@@ -1749,6 +1879,6 @@ if (typeof module !== "undefined" && module.exports) {
     RONDES, rondesVoor, maxKaarten, rondeTitel, variantNaam, puntenVoor,
     totaalPunten, delerIndex, totaalVoorspeld, totaalGehaald,
     verbodenVoorDeler, volgendeVoorspeller, nieuweResultaten,
-    KINGEN_RONDES, STRAF_RONDES, totaalAantal, kingenRondeKlaar, youssefStraf, nieuweUnoInvoer,
+    KINGEN_RONDES, STRAF_RONDES, totaalAantal, kingenRondeKlaar, youssefStraf, nieuweUnoInvoer, worpInfo, nieuwePietjes,
   };
 }
