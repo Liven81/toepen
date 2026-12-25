@@ -5,7 +5,7 @@
 // je haalt, deler laatst en mag het totaal niet gelijk maken aan het aantal
 // kaarten, juist = 10 + voorspelling (dubbel bij alle slagen vanaf 4 kaarten).
 
-const APP_VERSIE = "2.10";
+const APP_VERSIE = "2.11";
 const OPSLAG_SLEUTEL = "toepen-spel-v1";
 
 // Wichels toepen: vast tot 6 kaarten. Massems toepen: tot zoveel kaarten als
@@ -288,17 +288,38 @@ function renderSetup() {
       : `Rondes tot 6 kaarten (6z), fout voorspeld = 0 punten`;
   document.getElementById("app").innerHTML = `
     <div class="setup">
-      <div class="variant-keuze" role="group" aria-label="Variant kiezen">
+      <div class="setup-label">Kies je spel</div>
+      <div class="variant-keuze" role="group" aria-label="Spel kiezen">
         <button type="button" data-actie="variant" data-variant="wichels"
-          class="${staat.variant === "wichels" ? "gekozen" : ""}">Wichels toepen</button>
+          class="spel-kaart ${staat.variant === "wichels" ? "gekozen" : ""}">
+          <span class="spel-symbool">♠</span>
+          <span class="spel-naam">Wichels toepen</span>
+          <span class="spel-sub">3–8 spelers · tot 6 kaarten</span>
+        </button>
         <button type="button" data-actie="variant" data-variant="massems"
-          class="${staat.variant === "massems" ? "gekozen" : ""}">Massems toepen</button>
+          class="spel-kaart ${staat.variant === "massems" ? "gekozen" : ""}">
+          <span class="spel-symbool">♣</span>
+          <span class="spel-naam">Massems toepen</span>
+          <span class="spel-sub">3–8 spelers · tot 10 kaarten</span>
+        </button>
         <button type="button" data-actie="variant" data-variant="kingen"
-          class="${staat.variant === "kingen" ? "gekozen" : ""}">Kingen</button>
+          class="spel-kaart ${staat.variant === "kingen" ? "gekozen" : ""}">
+          <span class="spel-symbool rood">♥</span>
+          <span class="spel-naam">Kingen</span>
+          <span class="spel-sub">4 spelers · straf + troef</span>
+        </button>
         <button type="button" data-actie="variant" data-variant="dubbel-kingen"
-          class="${staat.variant === "dubbel-kingen" ? "gekozen" : ""}">Dubbel Kingen</button>
+          class="spel-kaart ${staat.variant === "dubbel-kingen" ? "gekozen" : ""}">
+          <span class="spel-symbool rood">♦</span>
+          <span class="spel-naam">Dubbel Kingen</span>
+          <span class="spel-sub">4 spelers · deler kiest de rondes</span>
+        </button>
         <button type="button" data-actie="variant" data-variant="youssef"
-          class="${staat.variant === "youssef" ? "gekozen" : ""}">Youssef</button>
+          class="spel-kaart breed ${staat.variant === "youssef" ? "gekozen" : ""}">
+          <span class="spel-symbool">🃏</span>
+          <span class="spel-naam">Youssef</span>
+          <span class="spel-sub">2–10 spelers · Mohammed &amp; Ali · afvallen bij 50</span>
+        </button>
       </div>
       <div class="variant-info">${rondesInfo}</div>
       ${isKingen(staat.variant) ? "" : `
@@ -310,7 +331,8 @@ function renderSetup() {
           <button type="button" data-actie="meer-spelers" ${staat.aantalSpelers >= (staat.variant === "youssef" ? 10 : 8) ? "disabled" : ""} aria-label="Meer spelers">+</button>
         </span>
       </div>`}
-      ${velden.join("")}
+      <div class="setup-label">Spelers</div>
+      <div class="namen-grid ${staat.aantalSpelers > 4 ? "twee-kolommen" : ""}">${velden.join("")}</div>
       ${staat.variant === "youssef" ? "" : `
       <label class="dealer-rij">
         <span>Wie deelt eerst?</span>
