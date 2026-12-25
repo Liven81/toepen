@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Toepen</title>
+<meta name="theme-color" content="#14532d">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Toepen">
+<link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+<div id="update-banner" class="update-banner" hidden>
+  <span>Nieuwe versie beschikbaar</span>
+  <button id="update-btn" type="button">Vernieuw nu</button>
+  <button id="update-close" type="button" aria-label="Sluiten">✕</button>
+</div>
+
+<main id="app"></main>
+
+<footer>
+  <span id="versie"></span>
+</footer>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="app.js?v=1"></script>
+</body>
+</html>
