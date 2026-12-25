@@ -5,37 +5,58 @@
 // je haalt, deler laatst en mag het totaal niet gelijk maken aan het aantal
 // kaarten, juist = 10 + voorspelling (dubbel bij alle slagen vanaf 4 kaarten).
 
-const APP_VERSIE = "2.0";
+const APP_VERSIE = "2.1";
 const OPSLAG_SLEUTEL = "toepen-spel-v1";
 
-const RONDES = [
-  { kaarten: 1, troef: true },
-  { kaarten: 2, troef: true },
-  { kaarten: 3, troef: true },
-  { kaarten: 4, troef: true },
-  { kaarten: 5, troef: true },
-  { kaarten: 6, troef: true },
-  { kaarten: 6, troef: false }, // 6z: zonder troef
-  { kaarten: 5, troef: true },
-  { kaarten: 4, troef: true },
-  { kaarten: 3, troef: true },
-  { kaarten: 2, troef: true },
-  { kaarten: 1, troef: true },
-];
+// Wichels toepen: vast tot 6 kaarten. Massems toepen: tot zoveel kaarten als
+// er in een spel van 52 passen, met een plafond van 10. Beide: oplopen tot
+// het maximum, één ronde maximum zonder troef (z), terug afbouwen tot 1.
+function maxKaarten(variant, aantalSpelers) {
+  if (variant === "massems") return Math.min(10, Math.floor(52 / aantalSpelers));
+  return 6;
+}
+
+function rondesVoor(variant, aantalSpelers) {
+  const max = maxKaarten(variant, aantalSpelers);
+  const rondes = [];
+  for (let k = 1; k <= max; k++) rondes.push({ kaarten: k, troef: true });
+  rondes.push({ kaarten: max, troef: false }); // z-ronde: zonder troef
+  for (let k = max - 1; k >= 1; k--) rondes.push({ kaarten: k, troef: true });
+  return rondes;
+}
+
+const RONDES = rondesVoor("wichels", 5); // standaard, voor oude opgeslagen spellen
 
 function rondeTitel(ronde) {
-  return !ronde.troef && ronde.kaarten === 6 ? "6z" : String(ronde.kaarten);
+  return !ronde.troef ? `${ronde.kaarten}z` : String(ronde.kaarten);
 }
 
-function puntenVoor(ronde, resultaat) {
-  if (!resultaat || resultaat.voorspeld === null || resultaat.juist !== true) return 0;
-  let punten = 10 + resultaat.voorspeld;
-  if (ronde.kaarten >= 4 && resultaat.voorspeld === ronde.kaarten) punten *= 2;
-  return punten;
+function variantNaam(variant) {
+  return variant === "massems" ? "Massems toepen" : "Wichels toepen";
 }
 
-function totaalPunten(speler) {
-  return RONDES.reduce((som, ronde, i) => som + puntenVoor(ronde, speler.resultaten[i]), 0);
+function puntenVoor(ronde, resultaat, variant) {
+  if (!resultaat || resultaat.voorspeld === null) return 0;
+  // Dubbele punten: vanaf 4 kaarten alle slagen vragen.
+  const dubbel = ronde.kaarten >= 4 && resultaat.voorspeld === ronde.kaarten;
+  if (variant === "massems") {
+    if (resultaat.gehaald === null || resultaat.gehaald === undefined) return 0;
+    if (resultaat.gehaald === resultaat.voorspeld) {
+      const punten = 10 + resultaat.voorspeld;
+      return dubbel ? punten * 2 : punten;
+    }
+    const verlies = 10 + Math.abs(resultaat.gehaald - resultaat.voorspeld);
+    return dubbel ? -verlies * 2 : -verlies;
+  }
+  if (resultaat.juist !== true) return 0;
+  const punten = 10 + resultaat.voorspeld;
+  return dubbel ? punten * 2 : punten;
+}
+
+function totaalPunten(speler, staat) {
+  const rondes = (staat && staat.rondes) || RONDES;
+  const variant = staat ? staat.variant : "wichels";
+  return rondes.reduce((som, ronde, i) => som + puntenVoor(ronde, speler.resultaten[i], variant), 0);
 }
 
 function delerIndex(staat, rondeIndex) {
@@ -60,8 +81,9 @@ function verbodenVoorDeler(staat, rondeIndex) {
     if (v === null) return null;
     somAnderen += v;
   }
-  const verboden = RONDES[rondeIndex].kaarten - somAnderen;
-  return verboden >= 0 && verboden <= RONDES[rondeIndex].kaarten ? verboden : null;
+  const kaarten = staat.rondes[rondeIndex].kaarten;
+  const verboden = kaarten - somAnderen;
+  return verboden >= 0 && verboden <= kaarten ? verboden : null;
 }
 
 // Wie als volgende moet voorspellen: met de klok mee vanaf de deler.
@@ -74,13 +96,22 @@ function volgendeVoorspeller(staat, rondeIndex) {
   return null;
 }
 
-function nieuweResultaten() {
-  return RONDES.map(() => ({ voorspeld: null, juist: null }));
+function nieuweResultaten(rondes) {
+  return (rondes || RONDES).map(() => ({ voorspeld: null, juist: null, gehaald: null }));
+}
+
+function totaalGehaald(staat, rondeIndex) {
+  return staat.spelers.reduce((som, s) => {
+    const g = s.resultaten[rondeIndex].gehaald;
+    return som + (g === null || g === undefined ? 0 : g);
+  }, 0);
 }
 
 function standaardStaat() {
   return {
     scherm: "setup",
+    variant: "wichels",
+    rondes: RONDES,
     aantalSpelers: 5,
     namen: ["", "", "", "", ""],
     startDeler: 0,
@@ -103,6 +134,8 @@ function laad() {
     const geladen = JSON.parse(ruw);
     if (geladen && Array.isArray(geladen.namen) && Array.isArray(geladen.spelers)) {
       staat = Object.assign(standaardStaat(), geladen);
+      if (!Array.isArray(staat.rondes) || !staat.rondes.length) staat.rondes = RONDES;
+      if (staat.variant !== "massems") staat.variant = "wichels";
     }
   } catch (e) { /* kapotte opslag: opnieuw beginnen */ }
 }
@@ -139,9 +172,20 @@ function renderSetup() {
   for (let i = 0; i < staat.aantalSpelers; i++) {
     opties.push(`<option value="${i}" ${i === staat.startDeler ? "selected" : ""}>${esc(spelerNaam(i))}</option>`);
   }
+  const max = maxKaarten(staat.variant, staat.aantalSpelers);
+  const rondesInfo = staat.variant === "massems"
+    ? `${staat.aantalSpelers} spelers → rondes tot ${max} kaarten (${max}z), fout voorspeld kost punten`
+    : `Rondes tot 6 kaarten (6z), fout voorspeld = 0 punten`;
   document.getElementById("app").innerHTML = `
     <h1>Toepen</h1>
     <div class="setup">
+      <div class="variant-keuze" role="group" aria-label="Variant kiezen">
+        <button type="button" data-actie="variant" data-variant="wichels"
+          class="${staat.variant === "wichels" ? "gekozen" : ""}">Wichels toepen</button>
+        <button type="button" data-actie="variant" data-variant="massems"
+          class="${staat.variant === "massems" ? "gekozen" : ""}">Massems toepen</button>
+      </div>
+      <div class="variant-info">${rondesInfo}</div>
       <div class="stepper-row">
         <span>Aantal spelers</span>
         <span class="stepper">
@@ -174,9 +218,10 @@ function renderSetup() {
 }
 
 function startSpel() {
+  staat.rondes = rondesVoor(staat.variant, staat.aantalSpelers);
   staat.spelers = [];
   for (let i = 0; i < staat.aantalSpelers; i++) {
-    staat.spelers.push({ naam: spelerNaam(i), resultaten: nieuweResultaten() });
+    staat.spelers.push({ naam: spelerNaam(i), resultaten: nieuweResultaten(staat.rondes) });
   }
   if (staat.startDeler >= staat.aantalSpelers) staat.startDeler = 0;
   staat.actieveRonde = 0;
@@ -187,7 +232,7 @@ function startSpel() {
 
 // ---------- Scoretabel ----------
 function renderSpel() {
-  const totalen = staat.spelers.map(totaalPunten);
+  const totalen = staat.spelers.map((speler) => totaalPunten(speler, staat));
   const hoogste = Math.max(...totalen, 0);
   const delerActief = staat.actieveRonde === null ? -1 : delerIndex(staat, staat.actieveRonde);
 
@@ -200,7 +245,7 @@ function renderSpel() {
       <div class="totaal ${totalen[i] === hoogste && hoogste > 0 ? "leider" : ""}">${totalen[i]}</div>
     </th>`).join("");
 
-  const rijen = RONDES.map((ronde, r) => {
+  const rijen = staat.rondes.map((ronde, r) => {
     const actief = staat.actieveRonde === r;
     const totaal = totaalVoorspeld(staat, r);
     const verbodenTotaal = totaal === ronde.kaarten &&
@@ -222,16 +267,31 @@ function renderSpel() {
             <button type="button" class="plus" data-actie="voorspel-plus" data-speler="${i}" aria-label="Meer voorspellen">⊕</button>
           </div>
           <div class="verboden-hint">${hint}</div>
+          ${staat.variant === "massems" ? `
+          <div class="gehaald-label">Gehaald</div>
+          <div class="picker gehaald-picker">
+            <button type="button" class="min" data-actie="gehaald-min" data-speler="${i}" aria-label="Minder gehaald">⊖</button>
+            <span class="waarde ${res.gehaald === null || res.gehaald === undefined ? "leeg" : ""}">${res.gehaald === null || res.gehaald === undefined ? "–" : res.gehaald}</span>
+            <button type="button" class="plus" data-actie="gehaald-plus" data-speler="${i}" aria-label="Meer gehaald">⊕</button>
+          </div>` : `
           <div class="juist-fout">
             <button type="button" data-actie="juist" data-speler="${i}"
               class="${res.juist === true ? "gekozen-juist" : ""}" aria-label="Juist voorspeld">✔</button>
             <button type="button" data-actie="fout" data-speler="${i}"
               class="${res.juist === false ? "gekozen-fout" : ""}" aria-label="Fout voorspeld">✘</button>
-          </div>
+          </div>`}
         </td>`;
       }
+      if (staat.variant === "massems" && res.voorspeld !== null &&
+          res.gehaald !== null && res.gehaald !== undefined) {
+        const punten = puntenVoor(ronde, res, staat.variant);
+        const juist = res.gehaald === res.voorspeld;
+        return `<td class="cel"><span class="resultaat ${juist ? "juist" : "fout"}">
+          ${res.voorspeld} → ${res.gehaald}<span class="punten">${punten > 0 ? "+" : ""}${punten} pt</span>
+        </span></td>`;
+      }
       if (res.voorspeld !== null && res.juist !== null) {
-        const punten = puntenVoor(ronde, res);
+        const punten = puntenVoor(ronde, res, staat.variant);
         return `<td class="cel"><span class="resultaat ${res.juist ? "juist" : "fout"}">
           ${res.voorspeld}<span class="punten">${res.juist ? `+${punten}` : "0"} pt</span>
         </span></td>`;
@@ -249,14 +309,24 @@ function renderSpel() {
         ${!ronde.troef ? '<div class="ronde-sub">zonder troef</div>' : ""}
         ${actief ? `<div class="voorspeld-totaal ${verbodenTotaal ? "verboden" : ""}"
                       title="Totaal voorspeld">${totaal}</div>` : ""}
+        ${actief && staat.variant === "massems" ? (() => {
+          const gehaald = totaalGehaald(staat, r);
+          const iedereen = staat.spelers.every((sp) => sp.resultaten[r].gehaald !== null && sp.resultaten[r].gehaald !== undefined);
+          const klasse = gehaald === ronde.kaarten ? "" : (iedereen || gehaald > ronde.kaarten ? "verboden" : "neutraal");
+          return `<div class="voorspeld-totaal ${klasse}" title="Totaal gehaald">${gehaald}/${ronde.kaarten}</div>`;
+        })() : ""}
       </td>
       ${cellen}
     </tr>`;
   }).join("");
 
-  const allesKlaar = staat.spelers.every((s) => s.resultaten.every((res) => res.juist !== null));
+  const allesKlaar = staat.spelers.every((s) => s.resultaten.every((res) =>
+    staat.variant === "massems"
+      ? res.gehaald !== null && res.gehaald !== undefined
+      : res.juist !== null));
 
   document.getElementById("app").innerHTML = `
+    <div class="variant-titel">${variantNaam(staat.variant)}</div>
     <div class="tabel-wrap">
       <table>
         <thead><tr><th class="ronde-kop"></th>${kop}</tr></thead>
@@ -272,7 +342,7 @@ function renderSpel() {
 function wijzigVoorspelling(spelerIndex, richting) {
   const r = staat.actieveRonde;
   if (r === null) return;
-  const ronde = RONDES[r];
+  const ronde = staat.rondes[r];
   const res = staat.spelers[spelerIndex].resultaten[r];
   let nieuw = res.voorspeld === null
     ? (richting > 0 ? 0 : ronde.kaarten)
@@ -302,8 +372,8 @@ function markeer(spelerIndex, juist) {
     return;
   }
   const iedereenVoorspeld = staat.spelers.every((s) => s.resultaten[r].voorspeld !== null);
-  if (iedereenVoorspeld && totaalVoorspeld(staat, r) === RONDES[r].kaarten) {
-    toonToast(`Het totaal voorspeld is ${RONDES[r].kaarten}, precies het aantal kaarten. De deler moet een ander getal kiezen.`);
+  if (iedereenVoorspeld && totaalVoorspeld(staat, r) === staat.rondes[r].kaarten) {
+    toonToast(`Het totaal voorspeld is ${staat.rondes[r].kaarten}, precies het aantal kaarten. De deler moet een ander getal kiezen.`);
     return;
   }
   res.juist = juist;
@@ -311,7 +381,7 @@ function markeer(spelerIndex, juist) {
 
   const rondeKlaar = staat.spelers.every((s) => s.resultaten[r].juist !== null);
   if (rondeKlaar) {
-    if (r < RONDES.length - 1) {
+    if (r < staat.rondes.length - 1) {
       staat.actieveRonde = r + 1;
     } else {
       staat.actieveRonde = null;
@@ -322,16 +392,58 @@ function markeer(spelerIndex, juist) {
   render();
 }
 
+function wijzigGehaald(spelerIndex, richting) {
+  const r = staat.actieveRonde;
+  if (r === null) return;
+  const ronde = staat.rondes[r];
+  const res = staat.spelers[spelerIndex].resultaten[r];
+  let nieuw = res.gehaald === null || res.gehaald === undefined
+    ? (richting > 0 ? 0 : ronde.kaarten)
+    : res.gehaald + richting;
+  if (nieuw < 0 || nieuw > ronde.kaarten) return;
+  res.gehaald = nieuw;
+  bewaar();
+  controleerMassemsRonde(r);
+  render();
+}
+
+// Massems-ronde is klaar als iedereen voorspeld én gehaald heeft ingevuld
+// en het totaal gehaalde slagen klopt met het aantal kaarten.
+function controleerMassemsRonde(r) {
+  const ronde = staat.rondes[r];
+  const iedereenVoorspeld = staat.spelers.every((sp) => sp.resultaten[r].voorspeld !== null);
+  const iedereenGehaald = staat.spelers.every(
+    (sp) => sp.resultaten[r].gehaald !== null && sp.resultaten[r].gehaald !== undefined);
+  if (!iedereenVoorspeld || !iedereenGehaald) return;
+  if (totaalVoorspeld(staat, r) === ronde.kaarten) {
+    toonToast(`Het totaal voorspeld is ${ronde.kaarten}, precies het aantal kaarten. De deler moet een ander getal kiezen.`);
+    return;
+  }
+  const gehaald = totaalGehaald(staat, r);
+  if (gehaald !== ronde.kaarten) {
+    toonToast(`Totaal gehaalde slagen is ${gehaald}, maar er zijn ${ronde.kaarten} kaarten. Kijk de ingave na.`);
+    return;
+  }
+  if (r < staat.rondes.length - 1) {
+    staat.actieveRonde = r + 1;
+  } else {
+    staat.actieveRonde = null;
+    staat.scherm = "einde";
+  }
+  bewaar();
+}
+
 // ---------- Einde ----------
 function renderEinde() {
   const ranglijst = staat.spelers
-    .map((s) => ({ naam: s.naam, punten: totaalPunten(s) }))
+    .map((s) => ({ naam: s.naam, punten: totaalPunten(s, staat) }))
     .sort((a, b) => b.punten - a.punten);
   const winnaar = ranglijst[0];
   const gedeeld = ranglijst.filter((s) => s.punten === winnaar.punten).length > 1;
 
   document.getElementById("app").innerHTML = `
     <div class="einde">
+      <div class="variant-titel">${variantNaam(staat.variant)}</div>
       <div class="trofee">🏆</div>
       <h2>${gedeeld ? "Gedeelde winst!" : `${esc(winnaar.naam)} wint!`}</h2>
       <div class="ranglijst">
@@ -377,8 +489,10 @@ function toonResetModal() {
 
 function nieuwSpel() {
   const aantal = staat.aantalSpelers;
+  const variant = staat.variant;
   staat = standaardStaat();
   staat.aantalSpelers = aantal;
+  staat.variant = variant;
   staat.namen = Array.from({ length: aantal }, () => "");
   bewaar();
   render();
@@ -407,9 +521,15 @@ function verwerkActie(actie, el) {
         bewaar(); render();
       }
       break;
+    case "variant":
+      staat.variant = el.dataset.variant === "massems" ? "massems" : "wichels";
+      bewaar(); render();
+      break;
     case "start": startSpel(); break;
     case "voorspel-plus": wijzigVoorspelling(Number(el.dataset.speler), 1); break;
     case "voorspel-min": wijzigVoorspelling(Number(el.dataset.speler), -1); break;
+    case "gehaald-plus": wijzigGehaald(Number(el.dataset.speler), 1); break;
+    case "gehaald-min": wijzigGehaald(Number(el.dataset.speler), -1); break;
     case "juist": markeer(Number(el.dataset.speler), true); break;
     case "fout": markeer(Number(el.dataset.speler), false); break;
     case "kies-ronde":
@@ -420,11 +540,11 @@ function verwerkActie(actie, el) {
     case "naar-einde": staat.scherm = "einde"; bewaar(); render(); break;
     case "naar-tabel":
       staat.scherm = "spel";
-      staat.actieveRonde = RONDES.length - 1;
+      staat.actieveRonde = staat.rondes.length - 1;
       bewaar(); render();
       break;
     case "opnieuw-zelfde":
-      staat.spelers.forEach((s) => { s.resultaten = nieuweResultaten(); });
+      staat.spelers.forEach((s) => { s.resultaten = nieuweResultaten(staat.rondes); });
       staat.actieveRonde = 0;
       staat.scherm = "spel";
       bewaar(); render();
@@ -484,7 +604,8 @@ if (typeof document !== "undefined") {
 
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
-    RONDES, rondeTitel, puntenVoor, totaalPunten, delerIndex,
-    totaalVoorspeld, verbodenVoorDeler, volgendeVoorspeller, nieuweResultaten,
+    RONDES, rondesVoor, maxKaarten, rondeTitel, variantNaam, puntenVoor,
+    totaalPunten, delerIndex, totaalVoorspeld, totaalGehaald,
+    verbodenVoorDeler, volgendeVoorspeller, nieuweResultaten,
   };
 }
