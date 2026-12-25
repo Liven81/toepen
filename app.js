@@ -5,7 +5,7 @@
 // je haalt, deler laatst en mag het totaal niet gelijk maken aan het aantal
 // kaarten, juist = 10 + voorspelling (dubbel bij alle slagen vanaf 4 kaarten).
 
-const APP_VERSIE = "2.15";
+const APP_VERSIE = "2.16";
 const OPSLAG_SLEUTEL = "toepen-spel-v1";
 const OPSLAG_UNO = "uno-bewaarde-spellen-v1";
 
@@ -1353,7 +1353,6 @@ function renderPietjesbak() {
   }
   const pj = staat.pietjes;
   const waarde = pj.invoer === "" ? null : parseInt(pj.invoer, 10);
-  const verslaat = waarde !== null && (pj.record === null || waarde > pj.record);
 
   document.getElementById("app").innerHTML = `
     <div class="variant-titel">Pietjesbak</div>
@@ -1375,8 +1374,7 @@ function renderPietjesbak() {
         <button type="button" data-actie="p-cijfer" data-cijfer="0">0</button>
         <button type="button" data-actie="p-leeg" aria-label="Leegmaken">C</button>
       </div>
-      ${waarde !== null ? `<div class="worp-voorbeeld">${waarde}
-        ${verslaat ? "· <strong>nieuwe hoogste score!</strong>" : "· haalt de hoogste score niet"}</div>` : ""}
+      ${waarde !== null ? `<div class="worp-voorbeeld">${waarde} wordt de nieuwe hoogste score</div>` : ""}
       <button type="button" class="start-knop afsluit-knop" data-actie="p-noteer"
         ${waarde === null ? "disabled" : ""}>Score noteren</button>
     </div>
@@ -1398,13 +1396,10 @@ function pietjesNoteer() {
   const pj = staat.pietjes;
   if (pj.invoer === "") return;
   const waarde = parseInt(pj.invoer, 10);
-  if (pj.record === null || waarde > pj.record) {
-    pj.record = waarde;
-    pj.geschiedenis.push(waarde);
-    toonToast(`🏆 Nieuwe hoogste score: ${waarde}!`);
-  } else {
-    toonToast(`${waarde} haalt de hoogste score niet.`);
-  }
+  // Geen controle: wat ingevoerd wordt, is beslissend (69 > 220 in pietjesbak).
+  pj.record = waarde;
+  pj.geschiedenis.push(waarde);
+  toonToast(`🏆 Hoogste score: ${waarde}`);
   pj.invoer = "";
   bewaar(); render();
 }
