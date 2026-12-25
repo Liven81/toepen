@@ -5,7 +5,7 @@
 // je haalt, deler laatst en mag het totaal niet gelijk maken aan het aantal
 // kaarten, juist = 10 + voorspelling (dubbel bij alle slagen vanaf 4 kaarten).
 
-const APP_VERSIE = "2.5";
+const APP_VERSIE = "2.6";
 const OPSLAG_SLEUTEL = "toepen-spel-v1";
 
 // Wichels toepen: vast tot 6 kaarten. Massems toepen: tot zoveel kaarten als
@@ -620,14 +620,15 @@ function gaNaarVolgendeRonde(r) {
 function controleerKingenRonde(r) {
   const ronde = staat.rondes[r];
   if (ronde.type === "aantal" || ronde.type === "troef") {
-    const iedereen = staat.spelers.every(
-      (sp) => sp.resultaten[r].aantal !== null && sp.resultaten[r].aantal !== undefined);
-    if (!iedereen) return;
     const totaal = totaalAantal(staat, r);
-    if (totaal !== ronde.totaal) {
-      toonToast(`Totaal is ${totaal}, maar het moet ${ronde.totaal} zijn. Kijk de ingave na.`);
-      return;
-    }
+    if (totaal !== ronde.totaal) return;
+    // Totaal bereikt: wie nog niets heeft, heeft er duidelijk 0
+    staat.spelers.forEach((sp) => {
+      if (sp.resultaten[r].aantal === null || sp.resultaten[r].aantal === undefined) {
+        sp.resultaten[r].aantal = 0;
+      }
+    });
+    bewaar();
     if (ronde.type === "troef" && !(staat.troefKleuren && staat.troefKleuren[r])) {
       toonToast("Kies eerst de troefkleur links bij de ronde.");
       return;
