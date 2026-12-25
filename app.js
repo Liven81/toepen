@@ -5,7 +5,7 @@
 // je haalt, deler laatst en mag het totaal niet gelijk maken aan het aantal
 // kaarten, juist = 10 + voorspelling (dubbel bij alle slagen vanaf 4 kaarten).
 
-const APP_VERSIE = 1;
+const APP_VERSIE = "2.0";
 const OPSLAG_SLEUTEL = "toepen-spel-v1";
 
 const RONDES = [
@@ -434,6 +434,16 @@ function verwerkActie(actie, el) {
 }
 
 // ---------- Versiecontrole (zoals HoReCaLog) ----------
+// Vergelijk versies als "2.0", "2.10" enz. (deel per deel, niet als getal).
+function versieIsNieuw(kandidaat, huidig) {
+  const a = kandidaat.split(".").map(Number);
+  const b = huidig.split(".").map(Number);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0);
+  }
+  return false;
+}
+
 let versieControleBezig = false;
 async function controleerVersie() {
   if (versieControleBezig) return;
@@ -442,7 +452,7 @@ async function controleerVersie() {
     const antwoord = await fetch("versie.json", { cache: "no-store" });
     if (antwoord.ok) {
       const data = await antwoord.json();
-      if (Number(data.versie) > APP_VERSIE) {
+      if (versieIsNieuw(String(data.versie), APP_VERSIE)) {
         document.getElementById("update-banner").hidden = false;
       }
     }
@@ -453,7 +463,7 @@ async function controleerVersie() {
 // ---------- Start ----------
 if (typeof document !== "undefined") {
   laad();
-  document.getElementById("versie").textContent = `Toepen · versie ${APP_VERSIE}`;
+  document.getElementById("versie").textContent = `Toepen · v${APP_VERSIE}`;
   document.getElementById("app").addEventListener("click", (e) => {
     const el = e.target.closest("[data-actie]");
     if (el) verwerkActie(el.dataset.actie, el);
