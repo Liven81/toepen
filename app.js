@@ -5,7 +5,7 @@
 // je haalt, deler laatst en mag het totaal niet gelijk maken aan het aantal
 // kaarten, juist = 10 + voorspelling (dubbel bij alle slagen vanaf 4 kaarten).
 
-const APP_VERSIE = "2.9";
+const APP_VERSIE = "2.10";
 const OPSLAG_SLEUTEL = "toepen-spel-v1";
 
 // Wichels toepen: vast tot 6 kaarten. Massems toepen: tot zoveel kaarten als
@@ -784,7 +784,7 @@ function renderYoussef() {
     </div>`;
   } else {
     if (invoer.typSpeler === null || invoer.typSpeler === undefined || !actief.includes(invoer.typSpeler)) {
-      invoer.typSpeler = actief.find((i) => invoer.hand[i] === undefined || invoer.hand[i] === null) ?? actief[0];
+      invoer.typSpeler = actief.includes(invoer.mohammed) ? invoer.mohammed : actief[0];
       invoer.typTekst = invoer.hand[invoer.typSpeler] === undefined || invoer.hand[invoer.typSpeler] === null
         ? "" : String(invoer.hand[invoer.typSpeler]);
       invoer.typVers = true;
@@ -900,8 +900,12 @@ function youssefWis() {
 function youssefVolgende() {
   const totalen = youssefTotalen();
   const actief = youssefActief(totalen);
-  const huidig = actief.indexOf(staat.youssef.typSpeler);
-  const volgende = actief[(huidig + 1) % actief.length];
+  const invoer = staat.youssef;
+  const volgorde = [invoer.mohammed];
+  if (invoer.ali !== null && invoer.ali !== undefined) volgorde.push(invoer.ali);
+  actief.forEach((i) => { if (!volgorde.includes(i)) volgorde.push(i); });
+  const huidig = volgorde.indexOf(invoer.typSpeler);
+  const volgende = volgorde[(huidig + 1) % volgorde.length];
   youssefSelecteer(volgende);
 }
 
@@ -1184,11 +1188,17 @@ function verwerkActie(actie, el) {
     case "y-ali":
       staat.youssef.ali = Number(el.dataset.speler);
       staat.youssef.fase = "hand";
+      staat.youssef.typSpeler = staat.youssef.mohammed;
+      staat.youssef.typTekst = "";
+      staat.youssef.typVers = true;
       bewaar(); render();
       break;
     case "y-geen-ali":
       staat.youssef.ali = null;
       staat.youssef.fase = "hand";
+      staat.youssef.typSpeler = staat.youssef.mohammed;
+      staat.youssef.typTekst = "";
+      staat.youssef.typVers = true;
       bewaar(); render();
       break;
     case "y-opnieuw":
