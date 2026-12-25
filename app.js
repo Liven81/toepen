@@ -5,7 +5,7 @@
 // je haalt, deler laatst en mag het totaal niet gelijk maken aan het aantal
 // kaarten, juist = 10 + voorspelling (dubbel bij alle slagen vanaf 4 kaarten).
 
-const APP_VERSIE = "2.4";
+const APP_VERSIE = "2.5";
 const OPSLAG_SLEUTEL = "toepen-spel-v1";
 
 // Wichels toepen: vast tot 6 kaarten. Massems toepen: tot zoveel kaarten als
@@ -20,21 +20,29 @@ function maxKaarten(variant, aantalSpelers) {
 // type "aantal": aantal per speler ingeven (totaal moet kloppen),
 // type "wie": aanduiden wie het had, type "zeven": 7de + laatste slag,
 // type "troef": slagen ingeven + troefkleur kiezen.
-const KINGEN_RONDES = [
+const STRAF_RONDES = [
   { id: "minst-slagen", naam: "Minst slagen", sub: "−1/slag", type: "aantal", totaal: 13, puntenPer: -1 },
   { id: "minst-harten", naam: "Minst harten", sub: "−1/stuk", type: "aantal", totaal: 13, puntenPer: -1 },
   { id: "harten-heer", naam: "Geen harten heer", sub: "−5", type: "wie", punten: -5 },
   { id: "geen-dames", naam: "Geen dames", sub: "−2/stuk", type: "aantal", totaal: 4, puntenPer: -2 },
   { id: "geen-venten", naam: "Geen venten", sub: "−1/stuk", type: "aantal", totaal: 8, puntenPer: -1 },
   { id: "zeven-laatste", naam: "7 en de laatsten niet", sub: "−2 ; −3", type: "zeven" },
-  { id: "troef-1", naam: "Troef", sub: "+1/slag", type: "troef", totaal: 13, puntenPer: 1 },
-  { id: "troef-2", naam: "Troef", sub: "+1/slag", type: "troef", totaal: 13, puntenPer: 1 },
-  { id: "troef-3", naam: "Troef", sub: "+1/slag", type: "troef", totaal: 13, puntenPer: 1 },
-  { id: "troef-4", naam: "Troef", sub: "+1/slag", type: "troef", totaal: 13, puntenPer: 1 },
 ];
+
+function troefRonde() {
+  return { id: "troef", naam: "Troef", sub: "+1/slag", type: "troef", totaal: 13, puntenPer: 1 };
+}
+
+const KINGEN_RONDES = [...STRAF_RONDES, troefRonde(), troefRonde(), troefRonde(), troefRonde()];
+
+function isKingen(variant) {
+  return variant === "kingen" || variant === "dubbel-kingen";
+}
 
 function rondesVoor(variant, aantalSpelers) {
   if (variant === "kingen") return KINGEN_RONDES.map((r) => ({ ...r }));
+  // Dubbel Kingen: rondes worden gekozen/toegevoegd tijdens het spel
+  if (variant === "dubbel-kingen") return [];
   const max = maxKaarten(variant, aantalSpelers);
   const rondes = [];
   for (let k = 1; k <= max; k++) rondes.push({ kaarten: k, troef: true });
@@ -52,12 +60,13 @@ function rondeTitel(ronde) {
 function variantNaam(variant) {
   if (variant === "massems") return "Massems toepen";
   if (variant === "kingen") return "Kingen";
+  if (variant === "dubbel-kingen") return "Dubbel Kingen";
   return "Wichels toepen";
 }
 
 function puntenVoor(ronde, resultaat, variant) {
   if (!resultaat) return 0;
-  if (variant === "kingen") {
+  if (isKingen(variant)) {
     if (ronde.type === "aantal" || ronde.type === "troef") {
       return resultaat.aantal === null || resultaat.aantal === undefined
         ? 0 : resultaat.aantal * ronde.puntenPer;
@@ -197,8 +206,11 @@ function laad() {
     const geladen = JSON.parse(ruw);
     if (geladen && Array.isArray(geladen.namen) && Array.isArray(geladen.spelers)) {
       staat = Object.assign(standaardStaat(), geladen);
-      if (!Array.isArray(staat.rondes) || !staat.rondes.length) staat.rondes = RONDES;
-      if (staat.variant !== "massems" && staat.variant !== "kingen") staat.variant = "wichels";
+      if (!["massems", "kingen", "dubbel-kingen"].includes(staat.variant)) staat.variant = "wichels";
+      // Dubbel Kingen start bewust met een lege rondelijst (keuze per ronde)
+      if (!Array.isArray(staat.rondes) || (!staat.rondes.length && staat.variant !== "dubbel-kingen")) {
+        staat.rondes = rondesVoor(staat.variant, staat.aantalSpelers);
+      }
       if (!Array.isArray(staat.troefKleuren)) staat.troefKleuren = [];
     }
   } catch (e) { /* kapotte opslag: opnieuw beginnen */ }
@@ -241,6 +253,8 @@ function renderSetup() {
     ? `${staat.aantalSpelers} spelers → rondes tot ${max} kaarten (${max}z), fout voorspeld kost punten`
     : staat.variant === "kingen"
       ? `Altijd 4 spelers · 6 straf rondes, daarna 4 troefrondes`
+      : staat.variant === "dubbel-kingen"
+        ? `Altijd 4 spelers · elke strafronde 2× naar keuze van de deler, daarna 8 troefrondes`
       : `Rondes tot 6 kaarten (6z), fout voorspeld = 0 punten`;
   document.getElementById("app").innerHTML = `
     <div class="setup">
@@ -251,9 +265,11 @@ function renderSetup() {
           class="${staat.variant === "massems" ? "gekozen" : ""}">Massems toepen</button>
         <button type="button" data-actie="variant" data-variant="kingen"
           class="${staat.variant === "kingen" ? "gekozen" : ""}">Kingen</button>
+        <button type="button" data-actie="variant" data-variant="dubbel-kingen"
+          class="${staat.variant === "dubbel-kingen" ? "gekozen" : ""}">Dubbel Kingen</button>
       </div>
       <div class="variant-info">${rondesInfo}</div>
-      ${staat.variant === "kingen" ? "" : `
+      ${isKingen(staat.variant) ? "" : `
       <div class="stepper-row">
         <span>Aantal spelers</span>
         <span class="stepper">
@@ -293,7 +309,7 @@ function startSpel() {
     staat.spelers.push({ naam: spelerNaam(i), resultaten: nieuweResultaten(staat.rondes) });
   }
   if (staat.startDeler >= staat.aantalSpelers) staat.startDeler = 0;
-  staat.actieveRonde = 0;
+  staat.actieveRonde = staat.variant === "dubbel-kingen" ? null : 0;
   staat.scherm = "spel";
   bewaar();
   render();
@@ -301,7 +317,7 @@ function startSpel() {
 
 // ---------- Scoretabel ----------
 function renderSpel() {
-  if (staat.variant === "kingen") { renderKingen(); return; }
+  if (isKingen(staat.variant)) { renderKingen(); return; }
   const totalen = staat.spelers.map((speler) => totaalPunten(speler, staat));
   const hoogste = Math.max(...totalen, 0);
   const delerActief = staat.actieveRonde === null ? -1 : delerIndex(staat, staat.actieveRonde);
@@ -424,7 +440,11 @@ function renderKingen() {
   const totalen = staat.spelers.map((speler) => totaalPunten(speler, staat));
   const hoogste = Math.max(...totalen);
   const laagste = Math.min(...totalen);
-  const delerActief = staat.actieveRonde === null ? -1 : delerIndex(staat, staat.actieveRonde);
+  const strafGekozen = staat.rondes.filter((r) => r.type !== "troef").length;
+  const keuzeNodig = staat.variant === "dubbel-kingen" && staat.actieveRonde === null && strafGekozen < 12;
+  const delerActief = staat.actieveRonde !== null
+    ? delerIndex(staat, staat.actieveRonde)
+    : keuzeNodig ? delerIndex(staat, staat.rondes.length) : -1;
 
   const kop = staat.spelers.map((speler, i) => `
     <th class="speler">
@@ -508,7 +528,8 @@ function renderKingen() {
       </span></td>`;
     }).join("");
 
-    return `<tr class="${actief ? "actief" : ""} ${r === 6 ? "deel-grens" : ""}">
+    const eersteTroef = ronde.type === "troef" && r > 0 && staat.rondes[r - 1].type !== "troef";
+    return `<tr class="${actief ? "actief" : ""} ${eersteTroef ? "deel-grens" : ""}">
       <td class="ronde-cel kingen-label">
         <div class="kingen-naam" data-actie="kies-ronde" data-ronde="${r}" role="button"
              aria-label="Ronde ${esc(ronde.naam)} openen">${esc(ronde.naam)}</div>
@@ -519,10 +540,32 @@ function renderKingen() {
     </tr>`;
   }).join("");
 
-  const allesKlaar = staat.rondes.every((_, r) => kingenRondeKlaar(staat, r));
+  const verwacht = staat.variant === "dubbel-kingen" ? 20 : 10;
+  const allesKlaar = staat.rondes.length === verwacht &&
+    staat.rondes.every((_, r) => kingenRondeKlaar(staat, r));
+
+  let keuzePaneel = "";
+  if (keuzeNodig) {
+    const delerNaam = staat.spelers[delerActief].naam;
+    keuzePaneel = `
+    <div class="keuze-paneel">
+      <div class="keuze-titel">${esc(delerNaam)} deelt en kiest de strafronde</div>
+      <div class="keuze-knoppen">
+        ${STRAF_RONDES.map((sr) => {
+          const gespeeld = staat.rondes.filter((r) => r.id === sr.id).length;
+          const resterend = 2 - gespeeld;
+          return `<button type="button" data-actie="strafronde" data-ronde="${sr.id}"
+            ${resterend === 0 ? "disabled" : ""}>
+            ${esc(sr.naam)}<span class="keuze-sub">${esc(sr.sub)} · nog ${resterend}×</span>
+          </button>`;
+        }).join("")}
+      </div>
+    </div>`;
+  }
 
   document.getElementById("app").innerHTML = `
-    <div class="variant-titel">Kingen</div>
+    <div class="variant-titel">${variantNaam(staat.variant)}</div>
+    ${keuzePaneel}
     <div class="tabel-wrap">
       <table class="tabel-kingen">
         <thead><tr><th class="ronde-kop kingen-label"></th>${kop}</tr></thead>
@@ -535,10 +578,38 @@ function renderKingen() {
     </div>`;
 }
 
+function voegRondeToe(ronde) {
+  staat.rondes.push({ ...ronde });
+  if (!Array.isArray(staat.troefKleuren)) staat.troefKleuren = [];
+  staat.troefKleuren.push(null);
+  staat.spelers.forEach((sp) => sp.resultaten.push({
+    voorspeld: null, juist: null, gehaald: null,
+    aantal: null, aangeduid: false, zevende: false, laatste: false,
+  }));
+}
+
+function kiesStrafronde(id) {
+  const sr = STRAF_RONDES.find((r) => r.id === id);
+  if (!sr) return;
+  if (staat.rondes.filter((r) => r.id === id).length >= 2) return;
+  voegRondeToe(sr);
+  staat.actieveRonde = staat.rondes.length - 1;
+  bewaar();
+  render();
+}
+
 function gaNaarVolgendeRonde(r) {
   troefBewerkenRonde = null;
-  if (r < staat.rondes.length - 1) {
-    staat.actieveRonde = r + 1;
+  const onvolledig = staat.rondes.findIndex((_, i) => !kingenRondeKlaar(staat, i));
+  if (onvolledig !== -1) {
+    staat.actieveRonde = onvolledig;
+  } else if (staat.variant === "dubbel-kingen" &&
+             staat.rondes.filter((x) => x.type !== "troef").length < 12) {
+    staat.actieveRonde = null; // deler kiest de volgende strafronde
+  } else if (staat.variant === "dubbel-kingen" &&
+             staat.rondes.filter((x) => x.type === "troef").length < 8) {
+    while (staat.rondes.filter((x) => x.type === "troef").length < 8) voegRondeToe(troefRonde());
+    staat.actieveRonde = 12;
   } else {
     staat.actieveRonde = null;
     staat.scherm = "einde";
@@ -789,8 +860,8 @@ function verwerkActie(actie, el) {
       }
       break;
     case "variant":
-      staat.variant = ["massems", "kingen"].includes(el.dataset.variant) ? el.dataset.variant : "wichels";
-      if (staat.variant === "kingen") {
+      staat.variant = ["massems", "kingen", "dubbel-kingen"].includes(el.dataset.variant) ? el.dataset.variant : "wichels";
+      if (isKingen(staat.variant)) {
         staat.aantalSpelers = 4;
         while (staat.namen.length < 4) staat.namen.push("");
         if (staat.startDeler >= 4) staat.startDeler = 0;
@@ -806,6 +877,7 @@ function verwerkActie(actie, el) {
     case "zevende": kiesWie(Number(el.dataset.speler), "zevende"); break;
     case "laatste": kiesWie(Number(el.dataset.speler), "laatste"); break;
     case "troef-kleur": kiesTroefKleur(el.dataset.kleur); break;
+    case "strafronde": kiesStrafronde(el.dataset.ronde); break;
     case "gehaald-plus": wijzigGehaald(Number(el.dataset.speler), 1); break;
     case "gehaald-min": wijzigGehaald(Number(el.dataset.speler), -1); break;
     case "juist": markeer(Number(el.dataset.speler), true); break;
@@ -822,9 +894,16 @@ function verwerkActie(actie, el) {
       bewaar(); render();
       break;
     case "opnieuw-zelfde":
-      staat.spelers.forEach((s) => { s.resultaten = nieuweResultaten(staat.rondes); });
-      staat.troefKleuren = staat.rondes.map(() => null);
-      staat.actieveRonde = 0;
+      if (staat.variant === "dubbel-kingen") {
+        staat.rondes = [];
+        staat.troefKleuren = [];
+        staat.spelers.forEach((s) => { s.resultaten = []; });
+        staat.actieveRonde = null;
+      } else {
+        staat.spelers.forEach((s) => { s.resultaten = nieuweResultaten(staat.rondes); });
+        staat.troefKleuren = staat.rondes.map(() => null);
+        staat.actieveRonde = 0;
+      }
       staat.scherm = "spel";
       bewaar(); render();
       break;
@@ -886,6 +965,6 @@ if (typeof module !== "undefined" && module.exports) {
     RONDES, rondesVoor, maxKaarten, rondeTitel, variantNaam, puntenVoor,
     totaalPunten, delerIndex, totaalVoorspeld, totaalGehaald,
     verbodenVoorDeler, volgendeVoorspeller, nieuweResultaten,
-    KINGEN_RONDES, totaalAantal, kingenRondeKlaar,
+    KINGEN_RONDES, STRAF_RONDES, totaalAantal, kingenRondeKlaar,
   };
 }
