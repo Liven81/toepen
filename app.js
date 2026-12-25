@@ -5,7 +5,7 @@
 // je haalt, deler laatst en mag het totaal niet gelijk maken aan het aantal
 // kaarten, juist = 10 + voorspelling (dubbel bij alle slagen vanaf 4 kaarten).
 
-const APP_VERSIE = "2.8";
+const APP_VERSIE = "2.9";
 const OPSLAG_SLEUTEL = "toepen-spel-v1";
 
 // Wichels toepen: vast tot 6 kaarten. Massems toepen: tot zoveel kaarten als
@@ -176,7 +176,8 @@ function kingenRondeKlaar(staat, rondeIndex) {
 
 // ---------- Youssef ----------
 function nieuweYoussefInvoer() {
-  return { fase: "mohammed", mohammed: null, ali: null, hand: {} };
+  return { fase: "mohammed", mohammed: null, ali: null, hand: {},
+           typSpeler: null, typTekst: "", typVers: true };
 }
 
 // Strafpunten voor 1 ronde. hand: {spelerIndex: handpunten} voor actieve spelers.
@@ -782,6 +783,12 @@ function renderYoussef() {
       <button type="button" class="terug-knop" data-actie="y-opnieuw">Opnieuw kiezen</button>
     </div>`;
   } else {
+    if (invoer.typSpeler === null || invoer.typSpeler === undefined || !actief.includes(invoer.typSpeler)) {
+      invoer.typSpeler = actief.find((i) => invoer.hand[i] === undefined || invoer.hand[i] === null) ?? actief[0];
+      invoer.typTekst = invoer.hand[invoer.typSpeler] === undefined || invoer.hand[invoer.typSpeler] === null
+        ? "" : String(invoer.hand[invoer.typSpeler]);
+      invoer.typVers = true;
+    }
     const mHand = invoer.hand[invoer.mohammed];
     const mohammedTeVeel = mHand !== undefined && mHand !== null && mHand > 5;
     const iedereen = actief.every((i) => invoer.hand[i] !== undefined && invoer.hand[i] !== null);
@@ -794,16 +801,25 @@ function renderYoussef() {
         ${actief.map((i) => {
           const waarde = invoer.hand[i];
           const rol = i === invoer.mohammed ? "Mohammed" : i === invoer.ali ? "Ali" : "";
-          return `<div class="hand-rij">
+          const gekozen = i === invoer.typSpeler;
+          const toon = gekozen && invoer.typTekst !== "" && invoer.typTekst !== undefined
+            ? invoer.typTekst
+            : (waarde === undefined || waarde === null ? "–" : waarde);
+          return `<button type="button" class="hand-rij ${gekozen ? "gekozen" : ""}"
+            data-actie="y-selecteer" data-speler="${i}">
             <span class="hand-naam">${esc(staat.spelers[i].naam)}${rol ? ` <span class="rol-label">${rol}</span>` : ""}</span>
-            <span class="picker">
-              <button type="button" class="min" data-actie="y-hand-min" data-speler="${i}" aria-label="Minder">⊖</button>
-              <span class="waarde ${waarde === undefined || waarde === null ? "leeg" : ""}">${waarde === undefined || waarde === null ? "–" : waarde}</span>
-              <button type="button" class="plus" data-actie="y-hand-plus" data-speler="${i}" aria-label="Meer">⊕</button>
-            </span>
-          </div>`;
+            <span class="hand-waarde ${toon === "–" ? "leeg" : ""}">${toon}</span>
+          </button>`;
         }).join("")}
       </div>
+      <div class="cijferklavier" role="group" aria-label="Handpunten intikken">
+        ${[1,2,3,4,5,6,7,8,9].map((c) =>
+          `<button type="button" data-actie="y-cijfer" data-cijfer="${c}">${c}</button>`).join("")}
+        <button type="button" data-actie="y-teken" aria-label="Minteken">±</button>
+        <button type="button" data-actie="y-cijfer" data-cijfer="0">0</button>
+        <button type="button" data-actie="y-wis" aria-label="Wissen">⌫</button>
+      </div>
+      <button type="button" class="terug-knop" data-actie="y-volgende">Volgende speler ↓</button>
       ${mohammedTeVeel ? `<div class="waarschuwing">Mohammed mag maximum 5 op hand hebben, nu staat er ${mHand}.</div>` : ""}
       <button type="button" class="start-knop afsluit-knop" data-actie="y-afsluiten"
         ${!iedereen || mohammedTeVeel ? "disabled" : ""}>Ronde afsluiten</button>
@@ -826,16 +842,67 @@ function renderYoussef() {
     </div>`;
 }
 
-function youssefHandWijzig(spelerIndex, richting) {
+function youssefTypSync() {
   const invoer = staat.youssef;
-  const huidig = invoer.hand[spelerIndex];
-  let nieuw = huidig === undefined || huidig === null
-    ? (richting > 0 ? 0 : -1)
-    : huidig + richting;
-  if (nieuw < -3 || nieuw > 99) return;
-  invoer.hand[spelerIndex] = nieuw;
+  const tekst = invoer.typTekst || "";
+  if (tekst === "" || tekst === "-") {
+    delete invoer.hand[invoer.typSpeler];
+  } else {
+    invoer.hand[invoer.typSpeler] = parseInt(tekst, 10);
+  }
+}
+
+function youssefSelecteer(spelerIndex) {
+  const invoer = staat.youssef;
+  invoer.typSpeler = spelerIndex;
+  invoer.typTekst = invoer.hand[spelerIndex] === undefined || invoer.hand[spelerIndex] === null
+    ? "" : String(invoer.hand[spelerIndex]);
+  invoer.typVers = true;
   bewaar();
   render();
+}
+
+function youssefCijfer(cijfer) {
+  const invoer = staat.youssef;
+  if (invoer.typVers) {
+    invoer.typTekst = (invoer.typTekst || "").startsWith("-") ? "-" + cijfer : String(cijfer);
+    invoer.typVers = false;
+  } else {
+    const cijfers = (invoer.typTekst || "").replace("-", "");
+    if (cijfers.length >= 3) return;
+    invoer.typTekst = (invoer.typTekst || "") + cijfer;
+  }
+  youssefTypSync();
+  bewaar();
+  render();
+}
+
+function youssefTeken() {
+  const invoer = staat.youssef;
+  invoer.typTekst = (invoer.typTekst || "").startsWith("-")
+    ? invoer.typTekst.slice(1)
+    : "-" + (invoer.typTekst || "");
+  invoer.typVers = false;
+  youssefTypSync();
+  bewaar();
+  render();
+}
+
+function youssefWis() {
+  const invoer = staat.youssef;
+  invoer.typTekst = (invoer.typTekst || "").slice(0, -1);
+  invoer.typVers = false;
+  youssefTypSync();
+  bewaar();
+  render();
+}
+
+function youssefVolgende() {
+  const totalen = youssefTotalen();
+  const actief = youssefActief(totalen);
+  const huidig = actief.indexOf(staat.youssef.typSpeler);
+  const volgende = actief[(huidig + 1) % actief.length];
+  youssefSelecteer(volgende);
 }
 
 function youssefSluitRondeAf() {
@@ -1128,8 +1195,11 @@ function verwerkActie(actie, el) {
       staat.youssef = nieuweYoussefInvoer();
       bewaar(); render();
       break;
-    case "y-hand-plus": youssefHandWijzig(Number(el.dataset.speler), 1); break;
-    case "y-hand-min": youssefHandWijzig(Number(el.dataset.speler), -1); break;
+    case "y-selecteer": youssefSelecteer(Number(el.dataset.speler)); break;
+    case "y-cijfer": youssefCijfer(el.dataset.cijfer); break;
+    case "y-teken": youssefTeken(); break;
+    case "y-wis": youssefWis(); break;
+    case "y-volgende": youssefVolgende(); break;
     case "y-afsluiten": youssefSluitRondeAf(); break;
     case "y-undo": youssefUndo(); break;
     case "gehaald-plus": wijzigGehaald(Number(el.dataset.speler), 1); break;
