@@ -1,7 +1,7 @@
 // Toepen service worker: netwerk eerst (altijd de nieuwste versie als er
 // verbinding is), cache als terugval zodat de app ook offline opent.
-const CACHE = "toepen-v1";
-const BESTANDEN = ["./", "index.html", "style.css?v=1", "app.js?v=1", "manifest.json", "icon-192.png", "icon-512.png"];
+const CACHE = "toepen-v2.0";
+const BESTANDEN = ["./", "index.html", "style.css?v=2", "app.js?v=2", "manifest.json", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(BESTANDEN)).then(() => self.skipWaiting()));
