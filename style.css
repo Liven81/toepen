@@ -110,9 +110,19 @@ tr.actief .ronde-nummer { font-size: 40px; }
 .verboden-hint b { color: #b91c1c; }
 
 .juist-fout { display: flex; justify-content: center; gap: 14px; margin-top: 4px; }
-.juist-fout button { font-size: 32px; line-height: 1; color: #b9c2b9; padding: 2px; }
-.juist-fout button.gekozen-juist { color: #16a34a; }
-.juist-fout button.gekozen-fout { color: #dc2626; }
+.juist-fout button {
+  font-size: 26px; line-height: 1; color: #b9c2b9; padding: 2px;
+  width: 46px; height: 46px; border-radius: 50%; border: 2px solid #dde7dd;
+  background: #fff; cursor: pointer;
+}
+.juist-fout button.gekozen-juist {
+  background: #16a34a; border-color: #16a34a; color: #fff; font-weight: 800;
+  box-shadow: 0 2px 6px rgba(22,163,74,.45);
+}
+.juist-fout button.gekozen-fout {
+  background: #dc2626; border-color: #dc2626; color: #fff; font-weight: 800;
+  box-shadow: 0 2px 6px rgba(220,38,38,.45);
+}
 
 .resultaat {
   display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
