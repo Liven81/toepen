@@ -5,7 +5,7 @@
 // je haalt, deler laatst en mag het totaal niet gelijk maken aan het aantal
 // kaarten, juist = 10 + voorspelling (dubbel bij alle slagen vanaf 4 kaarten).
 
-const APP_VERSIE = "2.19";
+const APP_VERSIE = "2.20";
 const OPSLAG_SLEUTEL = "toepen-spel-v1";
 const OPSLAG_UNO = "uno-bewaarde-spellen-v1";
 
@@ -1650,9 +1650,32 @@ function nieuwSpel() {
 
 // ---------- Render + acties ----------
 function render() {
+  // Scrollpositie bewaren: opnieuw tekenen mag het scherm niet laten verspringen.
+  const oudeWrap = document.querySelector(".tabel-wrap");
+  const wrapScroll = oudeWrap ? oudeWrap.scrollTop : null;
+  const paginaScroll = typeof window !== "undefined" && window.scrollY ? window.scrollY : 0;
   if (staat.scherm === "spel" && staat.spelers.length) renderSpel();
   else if (staat.scherm === "einde" && staat.spelers.length) renderEinde();
   else renderSetup();
+  const wrap = document.querySelector(".tabel-wrap");
+  if (wrap && wrapScroll !== null) {
+    wrap.scrollTop = wrapScroll;
+    // Actieve ronde binnen het tabelvak zichtbaar houden (alleen het vak
+    // scrollt bij, de pagina zelf blijft staan).
+    const actief = wrap.querySelector("tr.actief");
+    if (actief) {
+      const kopHoogte = wrap.querySelector("thead") ? wrap.querySelector("thead").offsetHeight : 0;
+      const boven = actief.offsetTop - kopHoogte;
+      const onder = actief.offsetTop + actief.offsetHeight;
+      if (boven < wrap.scrollTop) wrap.scrollTop = boven;
+      else if (onder > wrap.scrollTop + wrap.clientHeight) {
+        wrap.scrollTop = onder - wrap.clientHeight;
+      }
+    }
+  }
+  if (paginaScroll && typeof window !== "undefined" && window.scrollTo) {
+    window.scrollTo(0, paginaScroll);
+  }
 }
 
 function verwerkActie(actie, el) {
