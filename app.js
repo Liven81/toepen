@@ -5,9 +5,10 @@
 // je haalt, deler laatst en mag het totaal niet gelijk maken aan het aantal
 // kaarten, juist = 10 + voorspelling (dubbel bij alle slagen vanaf 4 kaarten).
 
-const APP_VERSIE = "2.20";
+const APP_VERSIE = "2.21";
 const OPSLAG_SLEUTEL = "toepen-spel-v1";
-const OPSLAG_UNO = "uno-bewaarde-spellen-v1";
+const OPSLAG_UNO = "uno-bewaarde-spellen-v1"; // oud, alleen Uno
+const OPSLAG_BEWAARD = "bewaarde-spellen-v1"; // alle bewaarde spellen
 
 // Wichels toepen: vast tot 6 kaarten. Massems toepen: tot zoveel kaarten als
 // er in een spel van 52 passen, met een plafond van 10. Beide: oplopen tot
@@ -189,15 +190,25 @@ function nieuweUnoInvoer() {
   return { fase: "winnaar", winnaar: null, straf: {}, typSpeler: 0, typTekst: "", typVers: true };
 }
 
-// Bewaarde Uno-spellen: [{id, naam, datum, staat}] in localStorage.
-function laadBewaardeUno() {
+// Bewaarde spellen (Wichels, Massems, Kingen, Dubbel Kingen, Uno):
+// [{id, naam, datum, staat}] in localStorage. Oude Uno-lijst wordt overgenomen.
+function laadBewaardeSpellen() {
   try {
-    const lijst = JSON.parse(localStorage.getItem(OPSLAG_UNO) || "[]");
-    return Array.isArray(lijst) ? lijst : [];
+    let lijst = JSON.parse(localStorage.getItem(OPSLAG_BEWAARD) || "null");
+    if (!Array.isArray(lijst)) {
+      const oud = JSON.parse(localStorage.getItem(OPSLAG_UNO) || "[]");
+      lijst = Array.isArray(oud) ? oud : [];
+      if (lijst.length) localStorage.setItem(OPSLAG_BEWAARD, JSON.stringify(lijst));
+    }
+    return lijst;
   } catch (e) { return []; }
 }
-function bewaarBewaardeUno(lijst) {
-  try { localStorage.setItem(OPSLAG_UNO, JSON.stringify(lijst)); } catch (e) { /* opslag vol */ }
+function bewaarBewaardeSpellen(lijst) {
+  try { localStorage.setItem(OPSLAG_BEWAARD, JSON.stringify(lijst)); } catch (e) { /* opslag vol */ }
+}
+function variantSymbool(variant) {
+  return { wichels: "♥", massems: "♠", kingen: "👑", "dubbel-kingen": "👑👑",
+           youssef: "🃏", uno: "🔴", pietjesbak: "🎲" }[variant] || "🃏";
 }
 
 // Strafpunten voor 1 ronde. hand: {spelerIndex: handpunten} voor actieve spelers.
@@ -376,7 +387,7 @@ function renderSetup() {
         <select id="start-deler">${opties.join("")}</select>
       </label>`}
       <button type="button" class="start-knop" data-actie="start">Start spel</button>
-      ${bewaardeUnoHtml()}
+      ${bewaardeSpellenHtml()}
     </div>`;
 
   document.querySelectorAll("[data-naam]").forEach((veld) => {
@@ -395,24 +406,32 @@ function renderSetup() {
   });
 }
 
-function bewaardeUnoHtml() {
-  const lijst = laadBewaardeUno();
+function bewaardeSpellenHtml() {
+  const lijst = laadBewaardeSpellen();
   if (!lijst.length) return "";
   const rijen = lijst.map((spel) => {
-    const spelers = (spel.staat.spelers || []).map((sp) => sp.naam).join(", ");
-    const rondes = (spel.staat.rondes || []).length;
+    const st = spel.staat || {};
+    const spelers = (st.spelers || []).map((sp) => sp.naam).join(", ");
+    const totaalRondes = (st.rondes || []).length;
+    let voortgang;
+    if (st.variant === "uno" || st.variant === "dubbel-kingen") {
+      voortgang = `${totaalRondes} ronde${totaalRondes === 1 ? "" : "s"} gespeeld`;
+    } else {
+      const huidige = Math.min((st.actieveRonde ?? 0) + 1, totaalRondes);
+      voortgang = `ronde ${huidige}/${totaalRondes}`;
+    }
     const datum = new Date(spel.datum).toLocaleDateString("nl-BE",
       { day: "numeric", month: "short", year: "numeric" });
     return `<div class="bewaard-rij">
-      <button type="button" class="bewaard-hoofd" data-actie="hervat-uno" data-id="${spel.id}">
-        <span class="bewaard-naam">🔴 ${esc(spel.naam)}</span>
-        <span class="bewaard-sub">${esc(spelers)} · ${rondes} ronde${rondes === 1 ? "" : "s"} · ${datum}</span>
+      <button type="button" class="bewaard-hoofd" data-actie="hervat-spel" data-id="${spel.id}">
+        <span class="bewaard-naam">${variantSymbool(st.variant)} ${esc(spel.naam)}</span>
+        <span class="bewaard-sub">${esc(variantNaam(st.variant))} · ${esc(spelers)} · ${voortgang} · ${datum}</span>
       </button>
-      <button type="button" class="bewaard-verwijder" data-actie="verwijder-uno" data-id="${spel.id}"
+      <button type="button" class="bewaard-verwijder" data-actie="verwijder-spel" data-id="${spel.id}"
         aria-label="Bewaard spel verwijderen">🗑</button>
     </div>`;
   }).join("");
-  return `<div class="setup-label">Bewaarde Uno-spellen</div><div class="bewaard-lijst">${rijen}</div>`;
+  return `<div class="setup-label">Bewaarde spellen</div><div class="bewaard-lijst">${rijen}</div>`;
 }
 
 function startSpel() {
@@ -535,7 +554,7 @@ function renderSpel() {
       : res.juist !== null));
 
   document.getElementById("app").innerHTML = `
-    <div class="variant-titel">${variantNaam(staat.variant)}</div>
+    <div class="variant-titel">${variantNaam(staat.variant)}${staat.bewaardNaam ? ` · ${esc(staat.bewaardNaam)}` : ""}</div>
     <div class="tabel-wrap">
       <table>
         <thead><tr><th class="ronde-kop"></th>${kop}</tr></thead>
@@ -544,6 +563,7 @@ function renderSpel() {
     </div>
     <div class="acties">
       ${allesKlaar ? '<button type="button" class="start-knop" data-actie="naar-einde">Naar de eindstand</button>' : ""}
+      <button type="button" class="bewaar-knop" data-actie="bewaar-spel">💾 Bewaar spel</button>
       <button type="button" class="deel-knop" data-actie="deel-scores">📤 Deel scores</button>
       <button type="button" class="reset-knop" data-actie="reset">Reset spel</button>
     </div>`;
@@ -688,7 +708,7 @@ function renderKingen() {
   }
 
   document.getElementById("app").innerHTML = `
-    <div class="variant-titel">${variantNaam(staat.variant)}</div>
+    <div class="variant-titel">${variantNaam(staat.variant)}${staat.bewaardNaam ? ` · ${esc(staat.bewaardNaam)}` : ""}</div>
     ${keuzePaneel}
     <div class="tabel-wrap">
       <table class="tabel-kingen">
@@ -698,6 +718,7 @@ function renderKingen() {
     </div>
     <div class="acties">
       ${allesKlaar ? '<button type="button" class="start-knop" data-actie="naar-einde">Naar de eindstand</button>' : ""}
+      <button type="button" class="bewaar-knop" data-actie="bewaar-spel">💾 Bewaar spel</button>
       <button type="button" class="deel-knop" data-actie="deel-scores">📤 Deel scores</button>
       <button type="button" class="reset-knop" data-actie="reset">Reset spel</button>
     </div>`;
@@ -1149,7 +1170,7 @@ function renderUno() {
       </table>
     </div>
     <div class="acties">
-      <button type="button" class="bewaar-knop" data-actie="bewaar-uno">💾 Bewaar spel</button>
+      <button type="button" class="bewaar-knop" data-actie="bewaar-spel">💾 Bewaar spel</button>
       <button type="button" class="deel-knop" data-actie="deel-scores">📤 Deel scores</button>
       ${staat.rondes.length ? '<button type="button" class="reset-knop" data-actie="u-undo">Laatste ronde ongedaan maken</button>' : ""}
       ${staat.rondes.length ? '<button type="button" class="reset-knop" data-actie="u-stop">Stop spel · eindstand</button>' : ""}
@@ -1206,14 +1227,14 @@ function unoUndo() {
   bewaar(); render();
 }
 
-// ---------- Uno bewaren / hervatten / verwijderen ----------
-function toonBewaarUnoModal() {
+// ---------- Spel bewaren / hervatten / verwijderen ----------
+function toonBewaarSpelModal() {
   const standaardNaam = staat.bewaardNaam ||
-    `Uno · ${staat.spelers.map((sp) => sp.naam).join(" & ")}`;
+    `${variantNaam(staat.variant)} · ${staat.spelers.map((sp) => sp.naam).join(" & ")}`;
   const achtergrond = document.createElement("div");
   achtergrond.className = "modal-achtergrond";
   achtergrond.innerHTML = `
-    <div class="modal" role="dialog" aria-label="Uno-spel bewaren">
+    <div class="modal" role="dialog" aria-label="Spel bewaren">
       <h2>💾 Spel bewaren</h2>
       <p>Geef het spel een naam. Je vindt het terug op het startscherm en schrijft later gewoon verder.</p>
       <input class="naam-veld" id="bewaar-naam" type="text" autocomplete="off" value="${esc(standaardNaam)}">
@@ -1225,8 +1246,8 @@ function toonBewaarUnoModal() {
     if (!keuze && e.target !== achtergrond) return;
     if (keuze === "ja") {
       const naam = document.getElementById("bewaar-naam").value.trim() || standaardNaam;
-      const lijst = laadBewaardeUno();
-      const id = staat.bewaardId || "uno-" + Date.now();
+      const lijst = laadBewaardeSpellen();
+      const id = staat.bewaardId || "spel-" + Date.now();
       const snapshot = JSON.parse(JSON.stringify(staat));
       snapshot.bewaardId = id;
       snapshot.bewaardNaam = naam;
@@ -1234,7 +1255,7 @@ function toonBewaarUnoModal() {
       const bestaand = lijst.findIndex((spel) => spel.id === id);
       const item = { id, naam, datum: Date.now(), staat: snapshot };
       if (bestaand >= 0) lijst[bestaand] = item; else lijst.unshift(item);
-      bewaarBewaardeUno(lijst);
+      bewaarBewaardeSpellen(lijst);
       staat.bewaardId = id;
       staat.bewaardNaam = naam;
       bewaar();
@@ -1249,17 +1270,19 @@ function toonBewaarUnoModal() {
   veld.select();
 }
 
-function hervatUno(id) {
-  const spel = laadBewaardeUno().find((s) => s.id === id);
+function hervatSpel(id) {
+  const spel = laadBewaardeSpellen().find((s) => s.id === id);
   if (!spel) { toonToast("Bewaard spel niet gevonden."); render(); return; }
   staat = Object.assign(standaardStaat(), JSON.parse(JSON.stringify(spel.staat)));
   staat.scherm = "spel";
   if (!staat.uno) staat.uno = nieuweUnoInvoer();
+  if (!staat.youssef) staat.youssef = nieuweYoussefInvoer();
+  if (!staat.pietjes) staat.pietjes = nieuwePietjes();
   bewaar(); render();
 }
 
-function toonVerwijderUnoModal(id) {
-  const spel = laadBewaardeUno().find((s) => s.id === id);
+function toonVerwijderSpelModal(id) {
+  const spel = laadBewaardeSpellen().find((s) => s.id === id);
   if (!spel) return;
   const achtergrond = document.createElement("div");
   achtergrond.className = "modal-achtergrond";
@@ -1274,7 +1297,7 @@ function toonVerwijderUnoModal(id) {
     const keuze = e.target.dataset ? e.target.dataset.verwijder : null;
     if (!keuze && e.target !== achtergrond) return;
     if (keuze === "ja") {
-      bewaarBewaardeUno(laadBewaardeUno().filter((s) => s.id !== id));
+      bewaarBewaardeSpellen(laadBewaardeSpellen().filter((s) => s.id !== id));
       if (staat.bewaardId === id) { staat.bewaardId = null; staat.bewaardNaam = null; bewaar(); }
     }
     achtergrond.remove();
@@ -1301,7 +1324,7 @@ function scoresTekst() {
     .sort((a, b) => laagsteWint ? a.punten - b.punten : b.punten - a.punten);
   const datum = new Date().toLocaleDateString("nl-BE",
     { day: "numeric", month: "long", year: "numeric" });
-  const titel = staat.variant === "uno" && staat.bewaardNaam
+  const titel = staat.bewaardNaam
     ? `${variantNaam(staat.variant)} · ${staat.bewaardNaam}`
     : variantNaam(staat.variant);
   const regels = ranglijst.map((s, i) =>
@@ -1548,6 +1571,7 @@ function renderEinde() {
       <div class="knoppen">
         <button type="button" class="start-knop" data-actie="opnieuw-zelfde">Nog een spel, zelfde spelers</button>
         <button type="button" class="tweede-knop" data-actie="naar-tabel">Bekijk de scoretabel</button>
+        <button type="button" class="tweede-knop" data-actie="bewaar-spel">💾 Bewaar spel</button>
         <button type="button" class="tweede-knop" data-actie="deel-scores">📤 Deel scores</button>
         <button type="button" class="tweede-knop" data-actie="nieuw-spel">Nieuw spel met andere spelers</button>
       </div>
@@ -1573,7 +1597,7 @@ function renderEindeUno() {
       </div>
       <div class="knoppen">
         <button type="button" class="start-knop" data-actie="u-verder">Verder spelen</button>
-        <button type="button" class="tweede-knop" data-actie="bewaar-uno">💾 Bewaar spel</button>
+        <button type="button" class="tweede-knop" data-actie="bewaar-spel">💾 Bewaar spel</button>
         <button type="button" class="tweede-knop" data-actie="deel-scores">📤 Deel scores</button>
         <button type="button" class="tweede-knop" data-actie="u-undo">Laatste ronde ongedaan maken</button>
         <button type="button" class="tweede-knop" data-actie="opnieuw-zelfde">Nog een spel, zelfde spelers</button>
@@ -1777,9 +1801,9 @@ function verwerkActie(actie, el) {
     case "u-undo": unoUndo(); break;
     case "u-stop": staat.scherm = "einde"; bewaar(); render(); break;
     case "u-verder": staat.scherm = "spel"; bewaar(); render(); break;
-    case "bewaar-uno": toonBewaarUnoModal(); break;
-    case "hervat-uno": hervatUno(el.dataset.id); break;
-    case "verwijder-uno": toonVerwijderUnoModal(el.dataset.id); break;
+    case "bewaar-spel": toonBewaarSpelModal(); break;
+    case "hervat-spel": hervatSpel(el.dataset.id); break;
+    case "verwijder-spel": toonVerwijderSpelModal(el.dataset.id); break;
     case "deel-scores": toonDeelModal(); break;
     case "p-cijfer":
       if (staat.pietjes.invoer.length < 4) staat.pietjes.invoer += el.dataset.cijfer;
